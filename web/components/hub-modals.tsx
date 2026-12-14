@@ -244,38 +244,38 @@ function ArchModal() {
                     {
                       key: 'client',
                       tier: '01 // Client Layer',
-                      badge: 'SSR / ISR',
+                      badge: 'LIVE',
                       color: 'text-brand',
-                      badgeBg: 'bg-brand/15 text-brand',
+                      badgeBg: 'bg-mastery/15 text-mastery',
                       title: 'Next.js 16 (App Router)',
-                      desc: 'TypeScript, Tailwind CSS, Role-Aware Views, Cmd+K Semantic Palette.',
+                      desc: 'TypeScript, Tailwind CSS, Role-Aware Views, Cmd+K Search Palette.',
                     },
                     {
                       key: 'backend',
                       tier: '02 // API Gateway & Core Backend',
-                      badge: 'Java 21',
+                      badge: 'LIVE • Java 21',
                       color: 'text-mastery',
                       badgeBg: 'bg-mastery/15 text-mastery',
                       title: 'Spring Boot 4',
-                      desc: 'Virtual Threads, Spring Security RBAC (Public DTO vs Owner OIDC), GitHub Sync.',
+                      desc: 'Spring Security OIDC/JWT RBAC, Projects & Vault APIs, GitHub Snapshot Cache.',
                     },
                     {
                       key: 'ml',
                       tier: '03 // ML Inference Service',
-                      badge: '<25ms ONNX',
+                      badge: 'PLANNED',
                       color: 'text-progress',
                       badgeBg: 'bg-progress/15 text-progress',
                       title: 'Python FastAPI + all-MiniLM-L6-v2',
-                      desc: 'ONNX Runtime embeddings guarded by Resilience4j Circuit Breaker.',
+                      desc: 'Planned ONNX Runtime semantic embeddings with keyword fallback.',
                     },
                     {
                       key: 'data',
                       tier: '04 // Data & Vector Layer',
-                      badge: 'HNSW + Redis',
+                      badge: 'PG LIVE • Vector PLANNED',
                       color: 'text-brand',
                       badgeBg: 'bg-brand/15 text-brand',
-                      title: 'PostgreSQL 16 + pgvector + Redis 7',
-                      desc: '384-dim HNSW cosine index alongside transactional SQL & TTL cache.',
+                      title: 'PostgreSQL 16 + Flyway (pgvector/Redis Planned)',
+                      desc: 'Transactional SQL live today; pgvector HNSW & Redis caching planned.',
                     },
                   ] as const
                 ).map((item) => (
@@ -540,7 +540,7 @@ function CommandModal() {
           <div className="flex items-center gap-2">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-mastery" />
             <span>
-              Model: <code className="font-mono text-ink">all-MiniLM-L6-v2</code> (384-dim ONNX)
+              Keyword Search (Live) • <code className="font-mono text-ink">pgvector + ONNX</code> (Planned)
             </span>
           </div>
           <span>{isOwner ? 'Full Owner Access • Click to open' : 'Public Overview Results Only'}</span>

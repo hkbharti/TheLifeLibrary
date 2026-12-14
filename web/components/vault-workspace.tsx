@@ -150,22 +150,24 @@ export default function VaultWorkspace({
       {/* ROLE-AWARE VAULT CONTENT */}
       {!isOwner ? (
         <div className="space-y-4">
-          {/* 4 Mastery Stats */}
+          {/* 4 Vault Summary Stats */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-2xl border border-hairline bg-surface p-4">
-              <span className="text-[10px] uppercase tracking-wider text-muted">Problems Solved</span>
-              <div className="mt-1 text-2xl font-bold text-ink tabular-nums">185+</div>
-              <span className="text-[11px] text-mastery">Verified Patterns</span>
+              <span className="text-[10px] uppercase tracking-wider text-muted">Curated Patterns</span>
+              <div className="mt-1 text-2xl font-bold text-ink tabular-nums">{dsaEntries.length}</div>
+              <span className="text-[11px] text-mastery">Across core domains</span>
             </div>
             <div className="rounded-2xl border border-hairline bg-surface p-4">
-              <span className="text-[10px] uppercase tracking-wider text-muted">Avg Pattern Mastery</span>
-              <div className="mt-1 text-2xl font-bold text-mastery tabular-nums">88.4%</div>
-              <span className="text-[11px] text-muted">Across 8 core domains</span>
+              <span className="text-[10px] uppercase tracking-wider text-muted">Published Notes</span>
+              <div className="mt-1 text-2xl font-bold text-mastery tabular-nums">{publishedNotes?.length ?? 0}</div>
+              <span className="text-[11px] text-muted">
+                {isSampleMode ? 'Local examples' : 'Served from PostgreSQL'}
+              </span>
             </div>
             <div className="rounded-2xl border border-hairline bg-surface p-4">
-              <span className="text-[10px] uppercase tracking-wider text-muted">Language Breakdown</span>
+              <span className="text-[10px] uppercase tracking-wider text-muted">Languages</span>
               <div className="mt-1 text-lg font-bold text-brand tabular-nums">Java 21 • Python 3</div>
-              <span className="text-[11px] text-muted">72% Java / 28% Python</span>
+              <span className="text-[11px] text-muted">Dual-language code snippets</span>
             </div>
             <div className="rounded-2xl border border-hairline bg-surface p-4">
               <span className="text-[10px] uppercase tracking-wider text-muted">Access Tier</span>

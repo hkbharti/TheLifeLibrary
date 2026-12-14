@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -43,16 +43,17 @@ import {
 } from '../lib/portfolio';
 import type { Note } from '../lib/vault';
 import type { ProjectItem } from '../lib/projects';
+import { UNAVAILABLE_GITHUB, type GitHubSnapshot } from '../lib/github';
 import { useHub } from './hub-provider';
 import CpuVisualizer from './cpu-visualizer';
 
-const RADAR_AXES = [
-  { label: 'Graphs', val: 0.88, count: 34 },
-  { label: 'Dynamic Prog.', val: 0.84, count: 38 },
-  { label: 'Trees', val: 0.9, count: 31 },
-  { label: 'Sliding Window', val: 0.86, count: 28 },
-  { label: 'Binary Search', val: 0.92, count: 29 },
-  { label: 'System Design', val: 0.87, count: 25 },
+const RADAR_DOMAINS = [
+  { label: 'Graphs', topics: ['Graphs'] },
+  { label: 'Dynamic Prog.', topics: ['Dynamic Programming'] },
+  { label: 'Trees', topics: ['Trees'] },
+  { label: 'Sliding Window', topics: ['Sliding Window'] },
+  { label: 'Binary Search', topics: ['Binary Search'] },
+  { label: 'Systems & ML', topics: ['DBMS & SQL', 'NLP & ML', 'Java Concurrency'] },
 ];
 
 function GithubIcon({ className }: { className?: string }) {
@@ -78,10 +79,12 @@ export default function OverviewWorkspace({
   liveNotes,
   isSampleMode,
   liveProjects = [],
+  initialGitHub = UNAVAILABLE_GITHUB,
 }: {
   liveNotes: Note[] | null;
   isSampleMode: boolean;
   liveProjects?: ProjectItem[];
+  initialGitHub?: GitHubSnapshot;
 }) {
   const {
     isOwner,
@@ -100,28 +103,58 @@ export default function OverviewWorkspace({
   } = useHub();
 
   const [inlineQuery, setInlineQuery] = useState('');
-  const [redisSecondsLeft, setRedisSecondsLeft] = useState(54 * 60 + 12);
-  const [refreshingRedis, setRefreshingRedis] = useState(false);
+  const [github, setGithub] = useState<GitHubSnapshot>(initialGitHub);
+  const [refreshingGithub, setRefreshingGithub] = useState(false);
   const [showInlineAscii, setShowInlineAscii] = useState(false);
 
-  useEffect(() => {
-    const id = setInterval(() => {
-      setRedisSecondsLeft((prev) => (prev > 0 ? prev - 1 : 3600));
-    }, 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const redisMins = Math.floor(redisSecondsLeft / 60);
-  const redisSecs = String(redisSecondsLeft % 60).padStart(2, '0');
-
-  function handleRefreshGithub() {
-    setRefreshingRedis(true);
-    setTimeout(() => {
-      setRedisSecondsLeft(3600);
-      setRefreshingRedis(false);
-      showToast('GitHub GraphQL stats refreshed & cached in Redis (TTL 60m)');
-    }, 500);
+  async function handleRefreshGithub() {
+    if (!isOwner) {
+      showToast('Sign in as Owner to force-refresh the GitHub snapshot');
+      return;
+    }
+    setRefreshingGithub(true);
+    try {
+      const res = await fetch('/api/owner/github/refresh', { method: 'POST' });
+      if (!res.ok) {
+        showToast(`GitHub refresh failed (${res.status})`);
+        return;
+      }
+      const next = (await res.json()) as GitHubSnapshot;
+      setGithub(next);
+      showToast(
+        next.status === 'LIVE'
+          ? 'GitHub snapshot refreshed from GitHub API'
+          : 'Upstream unavailable — serving cached GitHub snapshot'
+      );
+    } catch {
+      showToast('Could not reach Spring API to refresh GitHub snapshot');
+    } finally {
+      setRefreshingGithub(false);
+    }
   }
+
+  const publishedNotesCount = liveNotes?.length ?? 0;
+  const uniqueVaultTopics = useMemo(() => new Set(dsaEntries.map((d) => d.topic)).size, [dsaEntries]);
+  const difficultySplit = useMemo(() => {
+    const total = Math.max(1, dsaEntries.length);
+    const easy = Math.round((dsaEntries.filter((d) => d.difficulty === 'Easy').length / total) * 100);
+    const medium = Math.round((dsaEntries.filter((d) => d.difficulty === 'Medium').length / total) * 100);
+    const hard = Math.max(0, 100 - easy - medium);
+    return { easy, medium, hard };
+  }, [dsaEntries]);
+
+  const radarAxes = useMemo(() => {
+    const counts = RADAR_DOMAINS.map((dom) => ({
+      label: dom.label,
+      count: dsaEntries.filter((e) => dom.topics.includes(e.topic)).length,
+    }));
+    const maxCount = Math.max(1, ...counts.map((c) => c.count));
+    return counts.map((c) => ({
+      label: c.label,
+      count: c.count,
+      val: Math.max(0.25, c.count / maxCount),
+    }));
+  }, [dsaEntries]);
 
   const ddiaBook = books.find((b) => b.id === 'ddia') ?? books[0];
   const ddiaPct = Math.min(100, Math.round((ddiaBook.currentPage / ddiaBook.totalPages) * 100));
@@ -149,7 +182,7 @@ export default function OverviewWorkspace({
     const cx = 170;
     const cy = 132;
     const maxR = 85;
-    const n = RADAR_AXES.length;
+    const n = radarAxes.length;
     const pt = (idx: number, ratio: number) => {
       const angle = (Math.PI * 2 * idx) / n - Math.PI / 2;
       return {
@@ -158,23 +191,23 @@ export default function OverviewWorkspace({
       };
     };
     const rings = [0.25, 0.5, 0.75, 1.0].map((lvl) =>
-      RADAR_AXES.map((_, i) => {
+      radarAxes.map((_, i) => {
         const p = pt(i, lvl);
         return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
       }).join(' ')
     );
-    const dataPoly = RADAR_AXES.map((ax, i) => {
+    const dataPoly = radarAxes.map((ax, i) => {
       const p = pt(i, ax.val);
       return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
     }).join(' ');
-    const points = RADAR_AXES.map((ax, i) => ({
+    const points = radarAxes.map((ax, i) => ({
       ax,
       outer: pt(i, 1.0),
       lbl: pt(i, 1.25),
       data: pt(i, ax.val),
     }));
     return { cx, cy, rings, dataPoly, points };
-  }, []);
+  }, [radarAxes]);
 
   function scrollToCard(id: string) {
     const el = document.getElementById(id);
@@ -229,13 +262,13 @@ export default function OverviewWorkspace({
                 Spring Boot
               </span>
               <span className="rounded-md border border-hairline bg-obsidian px-2.5 py-1 text-[11px] text-ink">
-                MySQL
+                PostgreSQL / MySQL
               </span>
               <span className="rounded-md border border-hairline bg-obsidian px-2.5 py-1 text-[11px] text-ink">
-                Docker/Jenkins
+                Docker / Jenkins
               </span>
               <span className="rounded-md border border-progress/30 bg-progress/10 px-2.5 py-1 text-[11px] font-medium text-progress">
-                pgvector ML
+                Keycloak OIDC
               </span>
             </div>
 
@@ -400,20 +433,20 @@ export default function OverviewWorkspace({
               </button>
             </div>
 
-            {/* ML Semantic Index Health */}
+            {/* Workspace & Data Inventory */}
             <div className="rounded-xl border border-hairline bg-obsidian/90 p-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wider text-muted">ML Semantic Index Health</span>
+                <span className="text-[10px] uppercase tracking-wider text-muted">Workspace Inventory</span>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-mastery">
                   <span className="h-1.5 w-1.5 rounded-full bg-mastery" />
-                  ONNX Ready
+                  {isSampleMode ? 'Local Mode' : 'PostgreSQL Live'}
                 </span>
               </div>
               <div className="mt-1.5 text-xs font-semibold text-ink tabular-nums">
-                412 Knowledge Nodes Indexed • 18ms avg query
+                {liveProjects.length} Projects • {publishedNotesCount} Published Notes • {dsaEntries.length} Vault Entries
               </div>
               <div className="mt-1 text-[10px] text-muted">
-                all-MiniLM-L6-v2 (384-dim) • PostgreSQL pgvector HNSW
+                Flyway + JDBC Active • pgvector / FastAPI ML Planned
               </div>
             </div>
 
@@ -423,13 +456,13 @@ export default function OverviewWorkspace({
                 Spring Boot 4
               </span>
               <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10px] text-muted">
-                MySQL/Oracle
+                PostgreSQL 16
               </span>
               <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10px] text-muted">
-                Docker/Jenkins
+                Keycloak OIDC
               </span>
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10px] text-brand">
-                pgvector ML
+              <span className="rounded border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10px] text-progress">
+                pgvector (Planned)
               </span>
             </div>
           </div>
@@ -512,7 +545,7 @@ export default function OverviewWorkspace({
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-brand" />
             <h2 className="font-display text-sm font-bold text-ink">
-              Ask My Knowledge Base — Semantic Vector Search
+              Search My Knowledge Base — Instant Keyword Search
             </h2>
           </div>
           <span
@@ -569,7 +602,7 @@ export default function OverviewWorkspace({
             ) : (
               <>
                 <div className="flex items-center justify-between px-1 text-[10.5px] text-muted">
-                  <span>Top {inlineMatches.length} semantic matches (18ms HNSW query)</span>
+                  <span>Top {inlineMatches.length} keyword matches (pgvector semantic search planned)</span>
                   <span className={isOwner ? 'text-mastery' : 'text-brand'}>
                     {isOwner ? 'Full Private Access' : 'Public Overview Snippets Only'}
                   </span>
@@ -664,64 +697,121 @@ export default function OverviewWorkspace({
 
       {/* 5. LIVE ENGINEERING PULSE BENTO GRID */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* GitHub GraphQL Pulse Card (7 cols) */}
+        {/* Real GitHub Activity Pulse Card (7 cols) */}
         <div className="flex flex-col justify-between rounded-2xl border border-hairline bg-surface p-5 sm:p-6 lg:col-span-7">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <GithubIcon className="h-4 w-4 text-ink" />
-                <h2 className="font-display text-base font-bold text-ink">GitHub GraphQL Pulse</h2>
+                <h2 className="font-display text-base font-bold text-ink">GitHub Activity Pulse</h2>
                 <a
-                  href="https://github.com/hkbharti"
+                  href={github.profileUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-brand hover:underline"
                 >
-                  @hkbharti
+                  @{github.username}
                 </a>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-mastery/30 bg-mastery/10 px-2 py-1 text-[10.5px] font-medium text-mastery tabular-nums">
-                  <span className={`h-1.5 w-1.5 rounded-full ${refreshingRedis ? 'bg-progress' : 'bg-mastery'}`} />
-                  {refreshingRedis ? 'FETCHING GRAPHQL...' : `REDIS TTL: ${redisMins}m ${redisSecs}s • HIT`}
-                </span>
-                <button
-                  type="button"
-                  disabled={refreshingRedis}
-                  onClick={handleRefreshGithub}
-                  className="inline-flex items-center gap-1 rounded-md border border-hairline bg-obsidian px-2.5 py-1 text-[10.5px] text-muted transition hover:border-brand/50 hover:text-ink disabled:opacity-50"
-                  title="Invalidate & Refresh Redis Cache"
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] font-medium tabular-nums ${
+                    github.status === 'UNAVAILABLE'
+                      ? 'border-hairline bg-obsidian text-muted'
+                      : github.status === 'STALE_CACHE'
+                      ? 'border-progress/30 bg-progress/10 text-progress'
+                      : 'border-mastery/30 bg-mastery/10 text-mastery'
+                  }`}
                 >
-                  <RefreshCw className="h-3 w-3" />
-                  Refresh Cache
-                </button>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      refreshingGithub
+                        ? 'bg-progress'
+                        : github.status === 'UNAVAILABLE'
+                        ? 'bg-muted'
+                        : 'bg-mastery'
+                    }`}
+                  />
+                  {refreshingGithub
+                    ? 'REFRESHING...'
+                    : github.status === 'LIVE'
+                    ? 'SPRING CACHE • LIVE'
+                    : github.status === 'CACHED'
+                    ? `SPRING CACHE • ${Math.max(1, Math.round(github.ttlSeconds / 60))}m TTL`
+                    : github.status === 'STALE_CACHE'
+                    ? 'CACHED SNAPSHOT'
+                    : 'GITHUB OFFLINE'}
+                </span>
+                {isOwner && (
+                  <button
+                    type="button"
+                    disabled={refreshingGithub}
+                    onClick={handleRefreshGithub}
+                    className="inline-flex items-center gap-1 rounded-md border border-hairline bg-obsidian px-2.5 py-1 text-[10.5px] text-muted transition hover:border-brand/50 hover:text-ink disabled:opacity-50"
+                    title="Refresh GitHub snapshot via Spring Boot"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Refresh
+                  </button>
+                )}
               </div>
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-2.5">
               <div className="rounded-xl border border-hairline bg-obsidian p-3">
-                <span className="text-[11px] text-muted">Yearly Commits</span>
-                <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">1,284</div>
-                <span className="text-[10px] text-mastery">+18% this quarter</span>
+                <span className="text-[11px] text-muted">Public Repos</span>
+                <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">
+                  {github.status === 'UNAVAILABLE' ? '—' : github.publicRepos}
+                </div>
+                <span className="text-[10px] text-brand">
+                  {github.topLanguages.length > 0 ? github.topLanguages.slice(0, 3).join(' • ') : 'GitHub REST API'}
+                </span>
               </div>
               <div className="rounded-xl border border-hairline bg-obsidian p-3">
-                <span className="text-[11px] text-muted">Repositories</span>
-                <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">42</div>
-                <span className="text-[10px] text-brand">Java • Python • TS</span>
+                <span className="text-[11px] text-muted">Total Stars</span>
+                <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">
+                  {github.status === 'UNAVAILABLE' ? '—' : github.totalStars}
+                </div>
+                <span className="text-[10px] text-mastery">Across public repos</span>
               </div>
               <div className="rounded-xl border border-hairline bg-obsidian p-3">
-                <span className="text-[11px] text-muted">Active Streak</span>
-                <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">{maxStreak} Days</div>
-                <span className="text-[10px] text-progress">Consistent daily</span>
+                <span className="text-[11px] text-muted">Followers</span>
+                <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">
+                  {github.status === 'UNAVAILABLE' ? '—' : github.followers}
+                </div>
+                <span className="text-[10px] text-progress">
+                  {github.fetchedAt ? `Synced ${new Date(github.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Live when online'}
+                </span>
               </div>
             </div>
 
-            {/* 16-Week Contribution Grid */}
+            {/* Recently Updated Public Repos (when live) */}
+            {github.recentRepos.length > 0 && (
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {github.recentRepos.map((repo) => (
+                  <a
+                    key={repo.name}
+                    href={repo.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl border border-hairline bg-obsidian p-2.5 text-xs transition hover:border-brand/50"
+                  >
+                    <div className="truncate font-semibold text-ink">{repo.name}</div>
+                    <div className="mt-1 flex items-center justify-between text-[10px] text-muted">
+                      <span className="text-brand">{repo.language}</span>
+                      <span>★ {repo.stars}</span>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {/* 16-Week Practice Matrix */}
             <div className="mt-4 rounded-xl border border-hairline bg-obsidian p-3.5">
               <div className="mb-2 flex items-center justify-between text-[11px] text-muted">
-                <span>16-Week Commit Matrix</span>
-                <span className="text-[10px]">GraphQL Viewer.contributionsCollection</span>
+                <span>16-Week Practice &amp; Study Matrix</span>
+                <span className="text-[10px]">Sample tracker • DB persistence planned</span>
               </div>
               <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(16, minmax(0, 1fr))' }}>
                 {recent112.map((day) => {
@@ -772,12 +862,12 @@ export default function OverviewWorkspace({
           </div>
         </div>
 
-        {/* 6-Axis DSA & Systems Pattern Mastery SVG Radar Chart (5 cols) */}
+        {/* 6-Axis DSA & Systems Coverage SVG Radar Chart (5 cols) */}
         <div className="flex flex-col justify-between rounded-2xl border border-hairline bg-surface p-5 sm:p-6 lg:col-span-5">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="font-display text-base font-bold text-ink">DSA &amp; Systems Pattern Mastery</h2>
-              <p className="mt-0.5 text-xs text-muted">6-axis distribution across core algorithmic domains</p>
+              <h2 className="font-display text-base font-bold text-ink">Vault Domain Coverage</h2>
+              <p className="mt-0.5 text-xs text-muted">Distribution of curated entries across 6 engineering domains</p>
             </div>
             {isOwner && (
               <Link
@@ -824,7 +914,7 @@ export default function OverviewWorkspace({
                       fill="var(--t-muted)"
                       fontSize="9.5"
                     >
-                      {ax.count} solved
+                      {ax.count} {ax.count === 1 ? 'entry' : 'entries'}
                     </text>
                   </g>
                 );
@@ -850,8 +940,8 @@ export default function OverviewWorkspace({
           </div>
 
           <div className="flex items-center justify-between border-t border-hairline pt-3 text-[11px] text-muted tabular-nums">
-            <span>185+ Problems Solved</span>
-            <span className="text-mastery font-semibold">88.4% Avg Mastery</span>
+            <span>{dsaEntries.length} Curated Vault Entries</span>
+            <span className="text-mastery font-semibold">{publishedNotesCount} Published Notes</span>
           </div>
         </div>
       </div>
@@ -892,24 +982,26 @@ export default function OverviewWorkspace({
                   </span>
                   <div>
                     <h3 className="font-display text-sm font-bold text-ink">DSA &amp; Coding Vault</h3>
-                    <p className="text-[10.5px] text-muted">185+ Solved • 8 Domains</p>
+                    <p className="text-[10.5px] text-muted">
+                      {dsaEntries.length} Entries • {uniqueVaultTopics} Domains
+                    </p>
                   </div>
                 </div>
                 <span className="rounded border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10px] font-semibold text-mastery tabular-nums">
-                  88.4%
+                  {publishedNotesCount} Live
                 </span>
               </div>
 
               <div className="space-y-2 rounded-xl border border-hairline bg-obsidian p-3">
                 <div className="flex items-center justify-between text-[10px] tabular-nums">
-                  <span className="text-mastery">Easy 28%</span>
-                  <span className="text-progress">Medium 54%</span>
-                  <span className="text-rose-400">Hard 18%</span>
+                  <span className="text-mastery">Easy {difficultySplit.easy}%</span>
+                  <span className="text-progress">Medium {difficultySplit.medium}%</span>
+                  <span className="text-rose-400">Hard {difficultySplit.hard}%</span>
                 </div>
                 <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface">
-                  <div className="bg-mastery" style={{ width: '28%' }} />
-                  <div className="bg-progress" style={{ width: '54%' }} />
-                  <div className="bg-rose-500" style={{ width: '18%' }} />
+                  <div className="bg-mastery" style={{ width: `${difficultySplit.easy}%` }} />
+                  <div className="bg-progress" style={{ width: `${difficultySplit.medium}%` }} />
+                  <div className="bg-rose-500" style={{ width: `${difficultySplit.hard}%` }} />
                 </div>
               </div>
 
@@ -1300,19 +1392,20 @@ export default function OverviewWorkspace({
               <span className="rounded-md border border-brand/30 bg-brand/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-brand">
                 FLAGSHIP ARCHITECTURE
               </span>
-              <span className="text-[11px] text-mastery tabular-nums">Sub-35ms HNSW</span>
+              <span className="text-[11px] text-mastery tabular-nums">PostgreSQL + OIDC Live</span>
             </div>
 
             <div>
               <h3 className="font-display text-lg font-bold text-ink">
-                Hrishikesh Bharti — Personal Knowledge Management &amp; Applied ML Hub
+                TheLifeLibrary — Personal Knowledge Management &amp; Portfolio Hub
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-muted">
-                Production-grade PKM &amp; Life-Tracking platform built with a{' '}
+                Production-grade PKM &amp; portfolio platform built with a{' '}
                 <strong className="text-ink">Java 21 / Spring Boot 4</strong> modular monolith,{' '}
-                <strong className="text-ink">Next.js 16</strong> hybrid SSR/CSR frontend,{' '}
-                <strong className="text-ink">Python FastAPI (ONNX)</strong> semantic embedding microservice, and{' '}
-                <strong className="text-ink">PostgreSQL pgvector + Redis</strong> with strict Recruiter vs. Owner RBAC.
+                <strong className="text-ink">Next.js 16</strong> App Router frontend,{' '}
+                <strong className="text-ink">PostgreSQL 16 + Flyway</strong>, and{' '}
+                <strong className="text-ink">Keycloak OIDC</strong> RBAC — with{' '}
+                <strong className="text-ink">FastAPI ONNX, pgvector &amp; Redis</strong> planned on the roadmap.
               </p>
             </div>
 
@@ -1322,13 +1415,13 @@ export default function OverviewWorkspace({
                 Spring Boot 4
               </span>
               <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-mastery">
-                pgvector
+                PostgreSQL 16
               </span>
               <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-brand">
-                FastAPI ONNX
+                Keycloak OIDC
               </span>
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-muted">
-                Redis 7
+              <span className="rounded border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10.5px] text-progress">
+                pgvector (Planned)
               </span>
             </div>
 

@@ -610,90 +610,78 @@ export function generateHeatmapData(anchorIsoDate = '2026-12-14'): HeatmapDay[] 
 
 export const ARCH_NODE_SPECS = {
   client: {
-    title: '01 // Client Layer — Next.js 16 (App Router)',
-    badge: 'SSR + ISR • TypeScript • Role-Aware UI',
-    endpoint: 'https://hkbharti.dev/*',
-    latency: 'TTFB < 45ms (Edge Cached ISR)',
+    title: '01 // Client Layer — Next.js 16 (App Router) [LIVE]',
+    badge: 'LIVE • SSR • TypeScript • Role-Aware UI',
+    endpoint: 'http://127.0.0.1:3000/*',
+    latency: 'Server-rendered on demand',
     summary:
-      'Hybrid rendering architecture serving sanitized public overview pages for recruiters, while dynamically unlocking the full interactive PKM workbench, quick-capture bar, and code editors when an Owner OIDC session is detected.',
+      'App Router frontend serving public overview pages for visitors, while unlocking the full DSA workbench, Bookshelf, Habits, and PostgreSQL Project CRUD when a Keycloak OIDC session is active.',
   },
   backend: {
-    title: '02 // API Gateway & Core Backend — Java 21 + Spring Boot 4',
-    badge: 'Virtual Threads • Spring Security OIDC/JWT • JDBC',
+    title: '02 // API Gateway & Core Backend — Java 21 + Spring Boot 4 [LIVE]',
+    badge: 'LIVE • Spring Security OIDC/JWT • JDBC + Flyway',
     endpoint: '/api/public/** & /api/owner/**',
-    latency: 'p99 < 38ms (JVM 21 Project Loom)',
+    latency: 'Spring MVC + PostgreSQL JDBC',
     summary:
-      'Modular monolith enforcing strict Dual-Tier Spring Security: public routes return sanitized published projections at the SQL query level, while Owner routes verify the configured OIDC subject and CSRF tokens.',
+      'Modular monolith enforcing Dual-Tier Spring Security: public routes return published projections at the SQL query level, while Owner routes verify the configured Keycloak subject and CSRF tokens.',
   },
   ml: {
-    title: '03 // ML Inference Service — Python FastAPI + ONNX Runtime',
-    badge: 'all-MiniLM-L6-v2 • 384-Dim Embeddings',
-    endpoint: 'POST http://ml-service:8000/embed',
-    latency: '< 25ms CPU Inference (Resilience4j Guarded)',
+    title: '03 // ML Inference Service — Python FastAPI + ONNX [PLANNED]',
+    badge: 'PLANNED • all-MiniLM-L6-v2 • 384-Dim Embeddings',
+    endpoint: 'Roadmap: POST /embed',
+    latency: 'Planned roadmap milestone',
     summary:
-      'Lightweight Python FastAPI container running quantized sentence-transformers/all-MiniLM-L6-v2 via ONNX Runtime (<400MB RAM). Scoped metadata filtering ensures recruiter queries only search public vectors.',
+      'Planned Python FastAPI sidecar running quantized sentence-transformers/all-MiniLM-L6-v2 via ONNX Runtime with keyword fallback when inference is unavailable.',
   },
   data: {
-    title: '04 // Data & Vector Layer — PostgreSQL 16 (pgvector) + Redis 7',
-    badge: 'HNSW Cosine Index + TTL Read-Through Cache',
-    endpoint: 'JDBC HikariCP • vector_cosine_ops',
-    latency: '< 10ms Hybrid SQL + Vector ANN Query',
+    title: '04 // Data Layer — PostgreSQL 16 [LIVE] • pgvector & Redis [PLANNED]',
+    badge: 'PostgreSQL 16 LIVE • pgvector/Redis PLANNED',
+    endpoint: 'JDBC HikariCP • Flyway V1–V2',
+    latency: 'Transactional SQL + In-Memory GitHub Cache',
     summary:
-      'Stores normalized relational tables (vault_note, books, habits) alongside 384-dimensional vector embeddings in a single ACID database with HNSW indexing. Redis 7 caches GitHub GraphQL metrics (60m TTL) and public overview DTOs.',
+      'PostgreSQL 16 with Flyway migrations persists vault notes and projects today, while Spring caches GitHub snapshots in memory. pgvector HNSW indexing and Redis caching are planned future milestones.',
   },
 } as const;
 
 export const ASCII_BLUEPRINT_COMPACT = `+---------------------------------------------------------------+
-|                   CLIENT LAYER (Next.js 16)                   |
-|   [Public Overview DTOs (Guest)]      [Owner Full CMS + OIDC] |
+|                CLIENT LAYER (Next.js 16) [LIVE]               |
+|   [Public Overview (Guest)]         [Owner Workspace + OIDC]  |
 +-------------------------------+-------------------------------+
-                                | HTTPS / REST + HttpOnly Session
+                                | HTTP / REST + HttpOnly Session
                                 v
 +---------------------------------------------------------------+
-|              API GATEWAY & CORE (Spring Boot 4)               |
-|  [Spring Security RBAC] [Virtual Threads] [GitHub Sync]       |
+|           API CORE (Java 21 / Spring Boot 4) [LIVE]           |
+|  [Keycloak OIDC RBAC] [Projects & Vault API] [GitHub Cache]   |
 +---------------+-------------------------------+---------------+
-                | Resilience4j Circuit Breaker  | Redis TTL
+                | [PLANNED]                     | JDBC + Flyway
                 v                               v
 +-------------------------------+   +---------------------------+
-| ML SERVICE (Python FastAPI)   |   | REDIS 7 CACHE             |
-| all-MiniLM-L6-v2 ONNX (<25ms) |   | GitHub Stats & Vault GETs |
-+---------------+---------------+   +---------------------------+
-                | 384-dim Vector
-                v
-+---------------------------------------------------------------+
-|           DATA & VECTOR LAYER (PostgreSQL 16 + pgvector)      |
-|   [Relational Tables: DSA, Books, Habits]  [HNSW Index]       |
-+---------------------------------------------------------------+`;
+| ML SERVICE (FastAPI) [PLANNED]|   | POSTGRESQL 16 [LIVE]      |
+| all-MiniLM-L6-v2 ONNX         |   | vault_note, project_item  |
++-------------------------------+   | pgvector HNSW [PLANNED]   |
+                                    +---------------------------+`;
 
 export const ASCII_BLUEPRINT_FULL = `+-----------------------------------------------------------------------------+
-|                        01 // CLIENT LAYER (Next.js 16)                      |
-|   [Public Recruiter DTOs (ROLE_GUEST)]    [Owner Full CMS (ROLE_ADMIN)]     |
+|                     01 // CLIENT LAYER (Next.js 16) [LIVE]                  |
+|   [Public Portfolio (ROLE_GUEST)]         [Owner Workspace (ROLE_ADMIN)]    |
 +--------------------------------------+--------------------------------------+
-                                       | HTTPS / REST JSON + HttpOnly Session
+                                       | HTTP / REST JSON + HttpOnly Session
                                        v
 +-----------------------------------------------------------------------------+
-|             02 // API GATEWAY & CORE BACKEND (Spring Boot 4)                |
+|          02 // API GATEWAY & CORE BACKEND (Spring Boot 4) [LIVE]            |
 |  +------------------------+  +---------------------+  +------------------+  |
-|  | Spring Security RBAC   |  | Domain Modules      |  | GitHub GraphQL   |  |
-|  | Public DTO / OIDC JWT  |  | DSA | Books | Habit |  | Virtual Threads  |  |
+|  | Spring Security OIDC   |  | Domain Controllers  |  | GitHub Snapshot  |  |
+|  | Public DTO / Owner CSRF|  | Projects | Vault    |  | In-Memory Cache  |  |
 |  +------------------------+  +----------+----------+  +--------+---------+  |
 +-----------------------------------------|----------------------|------------+
                       +-------------------+                      |
-                      | @Async + Resilience4j Circuit Breaker    | Redis TTL
+                      | [PLANNED] Circuit-Breaker Bridge         | JDBC + Flyway
                       v                                          v
 +-----------------------------------------+    +------------------------------+
-|    03 // ML INFERENCE SERVICE           |    | 04B // REDIS 7 CACHE         |
-|    Python FastAPI + ONNX Runtime        |    | - GitHub Stats (TTL 60m)     |
-|    all-MiniLM-L6-v2 (<25ms, 384-dim)    |    | - Public Overview GET Cache  |
-+---------------------+-------------------+    +------------------------------+
-                      |
-                      +-------------------+
-                                          v
-+-----------------------------------------------------------------------------+
-|              04A // DATA & VECTOR LAYER (PostgreSQL 16 + pgvector)          |
-|   [Relational Tables: vault_note, books, habits]   [HNSW Cosine Index]      |
-+-----------------------------------------------------------------------------+`;
+|    03 // ML INFERENCE [PLANNED]         |    | 04 // POSTGRESQL 16 [LIVE]   |
+|    Python FastAPI + ONNX Runtime        |    | - vault_note, project_item   |
+|    all-MiniLM-L6-v2 (384-dim)           |    | - pgvector + Redis [PLANNED] |
++-----------------------------------------+    +------------------------------+`;
 
 export function buildSemanticMatches(
   query: string,

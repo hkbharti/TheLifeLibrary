@@ -623,10 +623,10 @@ export default function ProjectsWorkspace({
 
                         <div className="space-y-2">
                           {[
-                            ['01 // Client', 'Next.js 16 App Router (SSR + RBAC UI)', 'text-brand'],
-                            ['02 // Core API', 'Java 21 + Spring Boot 4 + Keycloak OIDC', 'text-mastery'],
-                            ['03 // ML Engine', 'Python FastAPI + all-MiniLM-L6-v2 ONNX', 'text-progress'],
-                            ['04 // Storage', 'PostgreSQL 16 (Flyway + pgvector) + Redis 7', 'text-brand'],
+                            ['01 // Client [LIVE]', 'Next.js 16 App Router (SSR + RBAC UI)', 'text-brand'],
+                            ['02 // Core API [LIVE]', 'Java 21 + Spring Boot 4 + Keycloak OIDC', 'text-mastery'],
+                            ['03 // ML Engine [PLANNED]', 'Python FastAPI + all-MiniLM-L6-v2 ONNX', 'text-progress'],
+                            ['04 // Storage [PG LIVE]', 'PostgreSQL 16 + Flyway (pgvector/Redis Planned)', 'text-brand'],
                           ].map(([tier, desc, color]) => (
                             <div
                               key={tier}
