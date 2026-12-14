@@ -1,0 +1,39 @@
+﻿{
+  "folders": [{ "name": "TheLifeLibrary", "path": "." }],
+  "extensions": {
+    "recommendations": ["vscjava.vscode-java-pack", "vmware.vscode-boot-dev-pack"]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Web: start dev server",
+        "type": "shell",
+        "command": "npm run dev",
+        "windows": { "command": "npm.cmd run dev" },
+        "options": { "cwd": "${workspaceFolder}/web" },
+        "problemMatcher": []
+      },
+      {
+        "label": "Web: production build",
+        "type": "shell",
+        "command": "npm run build",
+        "windows": { "command": "npm.cmd run build" },
+        "options": { "cwd": "${workspaceFolder}/web" },
+        "problemMatcher": []
+      },
+      {
+        "label": "API: run Spring Boot",
+        "type": "shell",
+        "command": "mvn spring-boot:run",
+        "options": { "cwd": "${workspaceFolder}/api" },
+        "problemMatcher": []
+      }
+    ]
+  },
+  "settings": {
+    "java.configuration.updateBuildConfiguration": "interactive"
+  }
+}
+
+
