@@ -549,14 +549,21 @@ function CommandModal() {
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-hairline bg-obsidian px-4 py-2 text-[11px] text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-obsidian px-4 py-2 text-[11px] text-muted">
           <div className="flex items-center gap-2">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-mastery" />
             <span>
-              Keyword Search (Live) • <code className="font-mono text-ink">pgvector + ONNX</code> (Planned)
+              PostgreSQL Search (Live) • <code className="font-mono text-ink">pgvector</code> (Planned)
             </span>
           </div>
-          <span>{isOwner ? 'Full Owner Access • Click to open' : 'Public Overview Results Only'}</span>
+          <Link
+            href={query.trim() ? `/search?q=${encodeURIComponent(query.trim())}` : '/search'}
+            onClick={() => setCommandOpen(false)}
+            className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+          >
+            Open full /search page
+            <ArrowRight className="h-3 w-3" />
+          </Link>
         </div>
       </div>
     </div>
