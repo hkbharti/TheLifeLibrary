@@ -4,41 +4,125 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.Map;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class VaultTest {
+    @TestConfiguration
+    static class FakeJwtConfig {
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return token -> Jwt.withTokenValue(token)
+                .header("alg", "none")
+                .subject(token)
+                .issuedAt(Instant.now().minusSeconds(60))
+                .expiresAt(Instant.now().plusSeconds(3600))
+                .claims(c -> c.putAll(Map.of("scope", "openid")))
+                .build();
+        }
+    }
+
     @Test
-    void publicReadsRespectPublicationTime() throws Exception {
+    void publicReadsAndOwnerCrudRespectPublicationAndAuthorization() throws Exception {
         try (var pg = EmbeddedPostgres.start();
-             var app = SpringApplication.run(HubApplication.class,
-                 "--server.port=0", "--spring.datasource.url=" + pg.getJdbcUrl("postgres", "postgres"),
-                 "--spring.datasource.username=postgres", "--spring.datasource.password=")) {
+             var app = SpringApplication.run(
+                 new Class<?>[]{HubApplication.class, FakeJwtConfig.class},
+                 new String[]{
+                     "--server.port=0",
+                     "--hub.owner=owner-sub",
+                     "--spring.datasource.url=" + pg.getJdbcUrl("postgres", "postgres"),
+                     "--spring.datasource.username=postgres",
+                     "--spring.datasource.password="
+                 })) {
             var client = HttpClient.newHttpClient();
-            String base = "http://localhost:" + app.getEnvironment().getProperty("local.server.port") + "/api/public/notes";
+            String root = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port");
+            String pubBase = root + "/api/public/notes";
+            String ownerBase = root + "/api/owner/notes";
+
+            // 1. Publication time filtering on public reads
             app.getBean(JdbcClient.class).sql("""
                 INSERT INTO vault_note(slug,title,topic,body,published_at) VALUES
                 ('draft','Draft','SQL','private',NULL),
                 ('future','Future','SQL','scheduled',now()+interval '1 day'),
                 ('public','Public','SQL','published',now())
                 """).update();
-            var list = get(client, base);
+            var list = request(client, "GET", pubBase, null, null);
             assertEquals(200, list.statusCode());
             assertTrue(list.body().contains("published"));
             assertFalse(list.body().contains("private"));
             assertFalse(list.body().contains("scheduled"));
-            assertEquals(200, get(client, base + "/public").statusCode());
+            assertEquals(200, request(client, "GET", pubBase + "/public", null, null).statusCode());
             for (String slug : new String[]{"draft", "future", "missing"}) {
-                assertEquals(404, get(client, base + "/" + slug).statusCode());
+                assertEquals(404, request(client, "GET", pubBase + "/" + slug, null, null).statusCode());
             }
+
+            // 2. Anonymous & visitor denied on owner endpoints
+            assertEquals(401, request(client, "GET", ownerBase, null, null).statusCode());
+            assertEquals(403, request(client, "GET", ownerBase, "visitor-sub", null).statusCode());
+
+            String draftJson = """
+                {
+                  "slug": "dijkstra-priority-queue",
+                  "title": "Dijkstra Shortest Path",
+                  "topic": "Graphs",
+                  "body": "Use a min-heap keyed by cumulative distance.",
+                  "code": "PriorityQueue<int[]> pq = new PriorityQueue<>();",
+                  "pythonCode": "import heapq",
+                  "difficulty": "Medium",
+                  "timeComplexity": "O(E log V)",
+                  "spaceComplexity": "O(V + E)",
+                  "edgeCases": "Non-negative edge weights only.",
+                  "published": false
+                }
+                """;
+            assertEquals(403, request(client, "POST", ownerBase, "visitor-sub", draftJson).statusCode());
+
+            // 3. Owner creates draft -> private from public, visible to owner
+            var created = request(client, "POST", ownerBase, "owner-sub", draftJson);
+            assertEquals(201, created.statusCode());
+            assertTrue(created.body().contains("\"published\":false"));
+            assertEquals(404, request(client, "GET", pubBase + "/dijkstra-priority-queue", null, null).statusCode());
+            assertEquals(200, request(client, "GET", ownerBase + "/dijkstra-priority-queue", "owner-sub", null).statusCode());
+
+            long id = Long.parseLong(created.body().replaceFirst(".*\"id\":(\\d+).*", "$1"));
+
+            // 4. Owner publishes note -> appears publicly
+            String pubJson = draftJson.replace("\"published\": false", "\"published\": true");
+            var published = request(client, "PUT", ownerBase + "/" + id, "owner-sub", pubJson);
+            assertEquals(200, published.statusCode());
+            assertTrue(published.body().contains("\"published\":true"));
+            assertEquals(200, request(client, "GET", pubBase + "/dijkstra-priority-queue", null, null).statusCode());
+
+            // 5. Owner withdraws note -> disappears publicly
+            var withdrawn = request(client, "PUT", ownerBase + "/" + id, "owner-sub", draftJson);
+            assertEquals(200, withdrawn.statusCode());
+            assertEquals(404, request(client, "GET", pubBase + "/dijkstra-priority-queue", null, null).statusCode());
+
+            // 6. Owner deletes note -> 404 everywhere
+            assertEquals(204, request(client, "DELETE", ownerBase + "/" + id, "owner-sub", null).statusCode());
+            assertEquals(404, request(client, "GET", ownerBase + "/dijkstra-priority-queue", "owner-sub", null).statusCode());
         }
     }
 
-    private HttpResponse<String> get(HttpClient client, String url) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.ofString());
+    private HttpResponse<String> request(HttpClient client, String method, String url, String bearer, String body) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create(url));
+        if (bearer != null) builder.header("Authorization", "Bearer " + bearer);
+        if (body != null) {
+            builder.header("Content-Type", "application/json");
+            builder.method(method, HttpRequest.BodyPublishers.ofString(body));
+        } else {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 }
