@@ -17,6 +17,27 @@ type ToastItem = { id: number; message: string };
 type ArchView = 'topology' | 'ascii';
 type AdminTab = 'project' | 'dsa' | 'book' | 'habit';
 
+export type NewBookInput = {
+  title: string;
+  author: string;
+  category: string;
+  status: 'Reading' | 'Completed' | 'Queued';
+  currentPage: number;
+  totalPages: number;
+  rating: number;
+  accentColor: string;
+  publicTakeaway: string;
+  quote: string;
+};
+
+export type NewHabitInput = {
+  name: string;
+  category: string;
+  weeklyTargetMins: number;
+  accentColor: string;
+  icon: HabitTrack['icon'];
+};
+
 type HubContextValue = {
   isAuthenticated: boolean;
   csrf: string | null;
@@ -29,12 +50,18 @@ type HubContextValue = {
   addDsaEntry: (entry: DsaEntry) => void;
 
   books: BookItem[];
-  incrementBookPages: (bookId: string, delta: number) => void;
-  addBookTakeaway: (bookId: string, title: string, summary: string) => void;
+  createBook: (input: NewBookInput) => Promise<boolean>;
+  updateBook: (book: BookItem, input: NewBookInput) => Promise<boolean>;
+  deleteBook: (book: BookItem) => Promise<void>;
+  incrementBookPages: (bookId: string, delta: number) => Promise<void>;
+  addBookTakeaway: (bookId: string, title: string, summary: string) => Promise<boolean>;
 
   habits: HabitTrack[];
   heatmapData: HeatmapDay[];
-  logHabitSession: (habitId: string, mins: number, customNote?: string) => void;
+  createHabit: (input: NewHabitInput) => Promise<boolean>;
+  updateHabit: (habit: HabitTrack, input: NewHabitInput) => Promise<boolean>;
+  deleteHabit: (habit: HabitTrack) => Promise<void>;
+  logHabitSession: (habitId: string, mins: number, customNote?: string) => Promise<boolean>;
 
   briefOpen: boolean;
   setBriefOpen: (open: boolean) => void;
@@ -68,19 +95,23 @@ export function HubProvider({
   initialAuthenticated,
   initialCsrf,
   apiUrl,
+  initialBooks = INITIAL_BOOKS,
+  initialHabits = INITIAL_HABITS,
 }: {
   children: React.ReactNode;
   initialAuthenticated: boolean;
   initialCsrf: string | null;
   apiUrl: string | null;
+  initialBooks?: BookItem[];
+  initialHabits?: HabitTrack[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
 
   const [dsaEntries, setDsaEntries] = useState<DsaEntry[]>(INITIAL_DSA_ENTRIES);
   const [selectedDsaId, setSelectedDsaId] = useState<string>(INITIAL_DSA_ENTRIES[0].id);
-  const [books, setBooks] = useState<BookItem[]>(INITIAL_BOOKS);
-  const [habits, setHabits] = useState<HabitTrack[]>(INITIAL_HABITS);
+  const [books, setBooks] = useState<BookItem[]>(initialBooks);
+  const [habits, setHabits] = useState<HabitTrack[]>(initialHabits);
   const [heatmapData, setHeatmapData] = useState<HeatmapDay[]>(() => generateHeatmapData());
 
   const [briefOpen, setBriefOpen] = useState(false);
@@ -92,6 +123,14 @@ export function HubProvider({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const isOwner = initialAuthenticated;
+
+  useEffect(() => {
+    setBooks(initialBooks);
+  }, [initialBooks]);
+
+  useEffect(() => {
+    setHabits(initialHabits);
+  }, [initialHabits]);
 
   const showToast = useCallback((message: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -119,83 +158,296 @@ export function HubProvider({
     (entry: DsaEntry) => {
       setDsaEntries((prev) => [entry, ...prev]);
       setSelectedDsaId(entry.id);
-      showToast(`Indexed "${entry.title}" into DSA Vault with 384-dim vector!`);
+      showToast(`Saved "${entry.title}" to Knowledge Vault!`);
     },
     [showToast]
   );
 
-  const incrementBookPages = useCallback(
-    (bookId: string, delta: number) => {
-      if (!isOwner) return;
-      let targetTitle = '';
-      setBooks((prev) =>
-        prev.map((b) => {
-          if (b.id !== bookId) return b;
-          targetTitle = b.title;
-          const nextPages = Math.min(b.totalPages, b.currentPage + delta);
-          return {
-            ...b,
-            currentPage: nextPages,
-            status: nextPages >= b.totalPages ? 'Completed' : b.status,
-          };
-        })
-      );
-      if (targetTitle) showToast(`Logged +${delta} pages in "${targetTitle}"`);
+  const createBook = useCallback(
+    async (input: NewBookInput): Promise<boolean> => {
+      if (!isOwner) return false;
+      try {
+        const res = await fetch('/api/owner/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        if (!res.ok) {
+          showToast(res.status === 409 ? 'A book with that title already exists' : `Failed to add book (${res.status})`);
+          return false;
+        }
+        const saved = (await res.json()) as BookItem;
+        setBooks((prev) => [...prev, saved]);
+        showToast(`Added "${saved.title}" to PostgreSQL Bookshelf`);
+        router.refresh();
+        return true;
+      } catch {
+        showToast('Network error while adding book');
+        return false;
+      }
     },
-    [isOwner, showToast]
+    [isOwner, router, showToast]
+  );
+
+  const updateBook = useCallback(
+    async (book: BookItem, input: NewBookInput): Promise<boolean> => {
+      if (!isOwner || !book.dbId) return false;
+      try {
+        const res = await fetch(`/api/owner/books/${book.dbId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slug: book.id,
+            ...input,
+          }),
+        });
+        if (!res.ok) {
+          showToast(res.status === 409 ? 'A book with that slug already exists' : `Failed to update book (${res.status})`);
+          return false;
+        }
+        const updated = (await res.json()) as BookItem;
+        setBooks((prev) => prev.map((b) => (b.dbId === book.dbId ? updated : b)));
+        showToast(`Updated "${updated.title}" in PostgreSQL`);
+        router.refresh();
+        return true;
+      } catch {
+        showToast('Network error while updating book');
+        return false;
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
+  const deleteBook = useCallback(
+    async (book: BookItem) => {
+      if (!isOwner || !book.dbId) return;
+      try {
+        const res = await fetch(`/api/owner/books/${book.dbId}`, { method: 'DELETE' });
+        if (!res.ok) {
+          showToast('Failed to delete book');
+          return;
+        }
+        setBooks((prev) => prev.filter((b) => b.dbId !== book.dbId));
+        showToast(`Removed "${book.title}"`);
+        router.refresh();
+      } catch {
+        showToast('Network error while deleting book');
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
+  const incrementBookPages = useCallback(
+    async (bookId: string, delta: number) => {
+      if (!isOwner) return;
+      const target = books.find((b) => b.id === bookId);
+      if (!target) return;
+
+      const nextPages = Math.min(target.totalPages, target.currentPage + delta);
+      const nextStatus = nextPages >= target.totalPages ? 'Completed' : target.status;
+
+      if (target.dbId) {
+        try {
+          const res = await fetch(`/api/owner/books/${target.dbId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              slug: target.id,
+              title: target.title,
+              author: target.author,
+              category: target.category,
+              status: nextStatus,
+              currentPage: nextPages,
+              totalPages: target.totalPages,
+              rating: target.rating,
+              accentColor: target.accentColor,
+              publicTakeaway: target.publicTakeaway,
+              quote: target.quote,
+            }),
+          });
+          if (!res.ok) {
+            showToast('Failed to update reading progress');
+            return;
+          }
+          const updated = (await res.json()) as BookItem;
+          setBooks((prev) => prev.map((b) => (b.id === bookId ? updated : b)));
+          showToast(`Saved +${delta} pages in "${updated.title}"`);
+          router.refresh();
+          return;
+        } catch {
+          showToast('Network error while updating book');
+          return;
+        }
+      }
+
+      setBooks((prev) =>
+        prev.map((b) => (b.id === bookId ? { ...b, currentPage: nextPages, status: nextStatus } : b))
+      );
+      showToast(`Logged +${delta} pages in "${target.title}"`);
+    },
+    [books, isOwner, router, showToast]
   );
 
   const addBookTakeaway = useCallback(
-    (bookId: string, title: string, summary: string) => {
-      if (!isOwner) return;
-      let targetTitle = '';
+    async (bookId: string, title: string, summary: string): Promise<boolean> => {
+      if (!isOwner) return false;
+      const target = books.find((b) => b.id === bookId);
+      if (!target) return false;
+
+      if (target.dbId) {
+        try {
+          const res = await fetch(`/api/owner/books/${target.dbId}/chapters`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, summary }),
+          });
+          if (!res.ok) {
+            showToast(`Failed to save chapter takeaway (${res.status})`);
+            return false;
+          }
+        } catch {
+          showToast('Network error while saving chapter takeaway');
+          return false;
+        }
+      }
+
       setBooks((prev) =>
-        prev.map((b) => {
-          if (b.id !== bookId) return b;
-          targetTitle = b.title;
-          return { ...b, chapters: [...b.chapters, { title, summary }] };
-        })
+        prev.map((b) =>
+          b.id === bookId
+            ? { ...b, chapters: [...b.chapters, { title, summary }], chapterCount: (b.chapterCount ?? b.chapters.length) + 1 }
+            : b
+        )
       );
-      if (targetTitle) showToast(`Added takeaway to "${targetTitle}"`);
+      showToast(`Saved takeaway to "${target.title}"`);
+      router.refresh();
+      return true;
     },
-    [isOwner, showToast]
+    [books, isOwner, router, showToast]
+  );
+
+  const createHabit = useCallback(
+    async (input: NewHabitInput): Promise<boolean> => {
+      if (!isOwner) return false;
+      try {
+        const res = await fetch('/api/owner/habits', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        if (!res.ok) {
+          showToast(res.status === 409 ? 'A habit with that name already exists' : `Failed to add habit (${res.status})`);
+          return false;
+        }
+        const saved = (await res.json()) as HabitTrack;
+        setHabits((prev) => [...prev, saved]);
+        showToast(`Created habit "${saved.name}" in PostgreSQL`);
+        router.refresh();
+        return true;
+      } catch {
+        showToast('Network error while creating habit');
+        return false;
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
+  const updateHabit = useCallback(
+    async (habit: HabitTrack, input: NewHabitInput): Promise<boolean> => {
+      if (!isOwner || !habit.dbId) return false;
+      try {
+        const res = await fetch(`/api/owner/habits/${habit.dbId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slug: habit.id,
+            ...input,
+          }),
+        });
+        if (!res.ok) {
+          showToast(res.status === 409 ? 'A habit with that slug already exists' : `Failed to update habit (${res.status})`);
+          return false;
+        }
+        const updated = (await res.json()) as HabitTrack;
+        setHabits((prev) => prev.map((h) => (h.dbId === habit.dbId ? updated : h)));
+        showToast(`Updated "${updated.name}" in PostgreSQL`);
+        router.refresh();
+        return true;
+      } catch {
+        showToast('Network error while updating habit');
+        return false;
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
+  const deleteHabit = useCallback(
+    async (habit: HabitTrack) => {
+      if (!isOwner || !habit.dbId) return;
+      try {
+        const res = await fetch(`/api/owner/habits/${habit.dbId}`, { method: 'DELETE' });
+        if (!res.ok) {
+          showToast('Failed to delete habit');
+          return;
+        }
+        setHabits((prev) => prev.filter((h) => h.dbId !== habit.dbId));
+        showToast(`Removed "${habit.name}"`);
+        router.refresh();
+      } catch {
+        showToast('Network error while deleting habit');
+      }
+    },
+    [isOwner, router, showToast]
   );
 
   const logHabitSession = useCallback(
-    (habitId: string, mins: number, customNote?: string) => {
-      if (!isOwner) return;
-      let loggedHabit: HabitTrack | undefined;
-      setHabits((prev) =>
-        prev.map((h) => {
-          if (h.id !== habitId) return h;
-          const updated: HabitTrack = {
-            ...h,
-            weeklyActualMins: h.weeklyActualMins + mins,
-            streak: h.streak + 1,
-            lastSession: customNote || h.lastSession,
-          };
-          loggedHabit = updated;
-          return updated;
-        })
-      );
-      setHeatmapData((prev) => {
-        if (prev.length === 0) return prev;
-        const copy = [...prev];
-        const today = { ...copy[copy.length - 1] };
-        const cat = habits.find((h) => h.id === habitId)?.category;
-        if (cat === 'DSA') today.dsa += mins;
-        else if (cat === 'Reading') today.reading += mins;
-        else today.hobbies += mins;
-        copy[copy.length - 1] = today;
-        return copy;
-      });
-      if (loggedHabit) {
-        showToast(`Logged +${mins}m for "${loggedHabit.name}" (${loggedHabit.streak}-day streak!)`);
-      } else {
-        showToast(`Logged +${mins}m session!`);
+    async (habitId: string, mins: number, customNote?: string): Promise<boolean> => {
+      if (!isOwner) return false;
+      const target = habits.find((h) => h.id === habitId);
+      if (!target) return false;
+
+      if (target.dbId) {
+        try {
+          const res = await fetch(`/api/owner/habits/${target.dbId}/sessions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ minutes: mins, note: customNote || '' }),
+          });
+          if (!res.ok) {
+            showToast(`Failed to log session (${res.status})`);
+            return false;
+          }
+          const updated = (await res.json()) as HabitTrack;
+          setHabits((prev) => prev.map((h) => (h.id === habitId ? updated : h)));
+          setHeatmapData((prev) => {
+            if (prev.length === 0) return prev;
+            const copy = [...prev];
+            const today = { ...copy[copy.length - 1] };
+            if (target.category === 'DSA') today.dsa += mins;
+            else if (target.category === 'Reading') today.reading += mins;
+            else today.hobbies += mins;
+            copy[copy.length - 1] = today;
+            return copy;
+          });
+          showToast(`Saved +${mins}m for "${updated.name}" (${updated.streak}-day streak!)`);
+          router.refresh();
+          return true;
+        } catch {
+          showToast('Network error while logging session');
+          return false;
+        }
       }
+
+      setHabits((prev) =>
+        prev.map((h) =>
+          h.id === habitId
+            ? { ...h, weeklyActualMins: h.weeklyActualMins + mins, streak: h.streak + 1, lastSession: customNote || h.lastSession }
+            : h
+        )
+      );
+      showToast(`Logged +${mins}m for "${target.name}"`);
+      return true;
     },
-    [habits, isOwner, showToast]
+    [habits, isOwner, router, showToast]
   );
 
   const scrollToOverviewCard = useCallback((elementId: string) => {
@@ -233,7 +485,6 @@ export function HubProvider({
     [isOwner, pathname, router, scrollToOverviewCard]
   );
 
-  // Global keyboard shortcuts
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -266,10 +517,16 @@ export function HubProvider({
       setSelectedDsaId,
       addDsaEntry,
       books,
+      createBook,
+      updateBook,
+      deleteBook,
       incrementBookPages,
       addBookTakeaway,
       habits,
       heatmapData,
+      createHabit,
+      updateHabit,
+      deleteHabit,
       logHabitSession,
       briefOpen,
       setBriefOpen,
@@ -297,10 +554,16 @@ export function HubProvider({
       selectedDsaId,
       addDsaEntry,
       books,
+      createBook,
+      updateBook,
+      deleteBook,
       incrementBookPages,
       addBookTakeaway,
       habits,
       heatmapData,
+      createHabit,
+      updateHabit,
+      deleteHabit,
       logHabitSession,
       briefOpen,
       commandOpen,

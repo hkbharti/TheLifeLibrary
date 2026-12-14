@@ -28,10 +28,11 @@ export type BookChapter = {
 };
 
 export type BookItem = {
+  dbId?: number;
   id: string;
   title: string;
   author: string;
-  status: 'Reading' | 'Completed';
+  status: 'Reading' | 'Completed' | 'Queued';
   currentPage: number;
   totalPages: number;
   rating: number;
@@ -39,14 +40,16 @@ export type BookItem = {
   category: string;
   publicTakeaway: string;
   quote: string;
+  chapterCount?: number;
   chapters: BookChapter[];
   linkedDsaIds: string[];
 };
 
 export type HabitTrack = {
+  dbId?: number;
   id: string;
   name: string;
-  category: 'DSA' | 'Reading' | 'Hobbies';
+  category: string;
   streak: number;
   weeklyTargetMins: number;
   weeklyActualMins: number;

@@ -689,7 +689,9 @@ function AdminLogModal() {
     books,
     habits,
     addDsaEntry,
+    createBook,
     addBookTakeaway,
+    createHabit,
     logHabitSession,
     setActiveBookId,
     showToast,
@@ -714,13 +716,26 @@ function AdminLogModal() {
     `public int solve(int[][] edges, int n) {\n    PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[1]));\n    return 0;\n}`
   );
 
+  const [bookMode, setBookMode] = useState<'takeaway' | 'new'>('takeaway');
   const [bookId, setBookId] = useState(books[0]?.id ?? 'ddia');
   const [bookChapter, setBookChapter] = useState('');
   const [bookSummary, setBookSummary] = useState('');
+  const [newBookTitle, setNewBookTitle] = useState('');
+  const [newBookAuthor, setNewBookAuthor] = useState('');
+  const [newBookCategory, setNewBookCategory] = useState('Distributed Systems');
+  const [newBookTotalPages, setNewBookTotalPages] = useState(350);
+  const [newBookTakeaway, setNewBookTakeaway] = useState('');
+  const [bookSaving, setBookSaving] = useState(false);
 
+  const [habitMode, setHabitMode] = useState<'session' | 'new'>('session');
   const [habitId, setHabitId] = useState(habits[0]?.id ?? 'habit-dsa');
   const [habitMins, setHabitMins] = useState(30);
   const [habitNote, setHabitNote] = useState('');
+  const [newHabitName, setNewHabitName] = useState('');
+  const [newHabitCategory, setNewHabitCategory] = useState('DSA');
+  const [newHabitTarget, setNewHabitTarget] = useState(180);
+  const [newHabitIcon, setNewHabitIcon] = useState<'code-2' | 'book-open' | 'dumbbell' | 'server'>('code-2');
+  const [habitSaving, setHabitSaving] = useState(false);
 
   if (!adminModal || !isOwner) return null;
 
@@ -1093,133 +1108,385 @@ function AdminLogModal() {
         )}
 
         {adminModal === 'book' && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!bookChapter.trim() || !bookSummary.trim()) return;
-              addBookTakeaway(bookId, bookChapter.trim(), bookSummary.trim());
-              setBookChapter('');
-              setBookSummary('');
-              setAdminModal(null);
-              setActiveBookId(bookId);
-            }}
-            className="space-y-3.5 p-5"
-          >
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">Select Book</label>
-              <select
-                value={bookId}
-                onChange={(e) => setBookId(e.target.value)}
-                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-              >
-                {books.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">Chapter / Section Heading *</label>
-              <input
-                required
-                type="text"
-                value={bookChapter}
-                onChange={(e) => setBookChapter(e.target.value)}
-                placeholder="e.g., Ch. 9 — Linearizability & Raft Consensus"
-                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">Key Takeaway Summary *</label>
-              <textarea
-                required
-                rows={3}
-                value={bookSummary}
-                onChange={(e) => setBookSummary(e.target.value)}
-                placeholder="Summarize architectural insights to embed into pgvector..."
-                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
+          <div className="space-y-4 p-5">
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-hairline bg-obsidian p-1">
               <button
                 type="button"
-                onClick={() => setAdminModal(null)}
-                className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                onClick={() => setBookMode('takeaway')}
+                className={`rounded-md py-1.5 text-xs font-semibold transition ${
+                  bookMode === 'takeaway' ? 'bg-progress text-obsidian' : 'text-muted hover:text-ink'
+                }`}
               >
-                Cancel
+                Add Takeaway to Book
               </button>
               <button
-                type="submit"
-                className="rounded-lg bg-progress px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90"
+                type="button"
+                onClick={() => setBookMode('new')}
+                className={`rounded-md py-1.5 text-xs font-semibold transition ${
+                  bookMode === 'new' ? 'bg-progress text-obsidian' : 'text-muted hover:text-ink'
+                }`}
               >
-                Save Takeaway
+                + Add New Book
               </button>
             </div>
-          </form>
+
+            {bookMode === 'takeaway' ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!bookChapter.trim() || !bookSummary.trim()) return;
+                  setBookSaving(true);
+                  const ok = await addBookTakeaway(bookId, bookChapter.trim(), bookSummary.trim());
+                  setBookSaving(false);
+                  if (ok) {
+                    setBookChapter('');
+                    setBookSummary('');
+                    setAdminModal(null);
+                    setActiveBookId(bookId);
+                  }
+                }}
+                className="space-y-3.5"
+              >
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Select Book</label>
+                  <select
+                    value={bookId}
+                    onChange={(e) => setBookId(e.target.value)}
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  >
+                    {books.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Chapter / Section Heading *</label>
+                  <input
+                    required
+                    type="text"
+                    value={bookChapter}
+                    onChange={(e) => setBookChapter(e.target.value)}
+                    placeholder="e.g., Ch. 9 — Linearizability & Raft Consensus"
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Key Takeaway Summary *</label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={bookSummary}
+                    onChange={(e) => setBookSummary(e.target.value)}
+                    placeholder="Summarize architectural insights to save to PostgreSQL..."
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setAdminModal(null)}
+                    className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={bookSaving}
+                    className="rounded-lg bg-progress px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90 disabled:opacity-60"
+                  >
+                    {bookSaving ? 'Saving...' : 'Save Takeaway'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newBookTitle.trim() || !newBookAuthor.trim()) return;
+                  setBookSaving(true);
+                  const ok = await createBook({
+                    title: newBookTitle.trim(),
+                    author: newBookAuthor.trim(),
+                    category: newBookCategory.trim() || 'Engineering',
+                    status: 'Reading',
+                    currentPage: 0,
+                    totalPages: newBookTotalPages || 300,
+                    rating: 5,
+                    accentColor: '#6366F1',
+                    publicTakeaway: newBookTakeaway.trim(),
+                    quote: '',
+                  });
+                  setBookSaving(false);
+                  if (ok) {
+                    setNewBookTitle('');
+                    setNewBookAuthor('');
+                    setNewBookTakeaway('');
+                    setAdminModal(null);
+                    router.push('/books');
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Book Title *</label>
+                    <input
+                      required
+                      type="text"
+                      value={newBookTitle}
+                      onChange={(e) => setNewBookTitle(e.target.value)}
+                      placeholder="e.g., System Design Interview"
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Author *</label>
+                    <input
+                      required
+                      type="text"
+                      value={newBookAuthor}
+                      onChange={(e) => setNewBookAuthor(e.target.value)}
+                      placeholder="e.g., Alex Xu"
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
+                    <input
+                      type="text"
+                      value={newBookCategory}
+                      onChange={(e) => setNewBookCategory(e.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Total Pages</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={3000}
+                      value={newBookTotalPages}
+                      onChange={(e) => setNewBookTotalPages(parseInt(e.target.value, 10) || 300)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">1-Line Core Takeaway</label>
+                  <textarea
+                    rows={2}
+                    value={newBookTakeaway}
+                    onChange={(e) => setNewBookTakeaway(e.target.value)}
+                    placeholder="High-level takeaway visible on the bookshelf..."
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setAdminModal(null)}
+                    className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={bookSaving}
+                    className="rounded-lg bg-progress px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90 disabled:opacity-60"
+                  >
+                    {bookSaving ? 'Saving...' : 'Add Book to PostgreSQL'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
 
         {adminModal === 'habit' && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              logHabitSession(habitId, habitMins, habitNote.trim() || undefined);
-              setHabitNote('');
-              setAdminModal(null);
-            }}
-            className="space-y-3.5 p-5"
-          >
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">Habit / Activity Track</label>
-              <select
-                value={habitId}
-                onChange={(e) => setHabitId(e.target.value)}
-                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-              >
-                {habits.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">Duration (Minutes)</label>
-              <input
-                type="number"
-                min={10}
-                max={240}
-                value={habitMins}
-                onChange={(e) => setHabitMins(parseInt(e.target.value, 10) || 30)}
-                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">Session Note</label>
-              <input
-                type="text"
-                value={habitNote}
-                onChange={(e) => setHabitNote(e.target.value)}
-                placeholder="e.g., Completed 2 DP problems + reviewed SQL execution plans"
-                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
+          <div className="space-y-4 p-5">
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-hairline bg-obsidian p-1">
               <button
                 type="button"
-                onClick={() => setAdminModal(null)}
-                className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                onClick={() => setHabitMode('session')}
+                className={`rounded-md py-1.5 text-xs font-semibold transition ${
+                  habitMode === 'session' ? 'bg-mastery text-obsidian' : 'text-muted hover:text-ink'
+                }`}
               >
-                Cancel
+                Log Session
               </button>
               <button
-                type="submit"
-                className="rounded-lg bg-mastery px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90"
+                type="button"
+                onClick={() => setHabitMode('new')}
+                className={`rounded-md py-1.5 text-xs font-semibold transition ${
+                  habitMode === 'new' ? 'bg-mastery text-obsidian' : 'text-muted hover:text-ink'
+                }`}
               >
-                Log Session &amp; Bump Streak
+                + Create New Habit
               </button>
             </div>
-          </form>
+
+            {habitMode === 'session' ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setHabitSaving(true);
+                  const ok = await logHabitSession(habitId, habitMins, habitNote.trim() || undefined);
+                  setHabitSaving(false);
+                  if (ok) {
+                    setHabitNote('');
+                    setAdminModal(null);
+                  }
+                }}
+                className="space-y-3.5"
+              >
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Habit / Activity Track</label>
+                  <select
+                    value={habitId}
+                    onChange={(e) => setHabitId(e.target.value)}
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  >
+                    {habits.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Duration (Minutes)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={600}
+                    value={habitMins}
+                    onChange={(e) => setHabitMins(parseInt(e.target.value, 10) || 30)}
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Session Note</label>
+                  <input
+                    type="text"
+                    value={habitNote}
+                    onChange={(e) => setHabitNote(e.target.value)}
+                    placeholder="e.g., Completed 2 DP problems + reviewed SQL execution plans"
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setAdminModal(null)}
+                    className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={habitSaving}
+                    className="rounded-lg bg-mastery px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90 disabled:opacity-60"
+                  >
+                    {habitSaving ? 'Saving...' : 'Log Session & Bump Streak'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newHabitName.trim()) return;
+                  setHabitSaving(true);
+                  const ok = await createHabit({
+                    name: newHabitName.trim(),
+                    category: newHabitCategory,
+                    weeklyTargetMins: newHabitTarget || 180,
+                    accentColor: '#10B981',
+                    icon: newHabitIcon,
+                  });
+                  setHabitSaving(false);
+                  if (ok) {
+                    setNewHabitName('');
+                    setAdminModal(null);
+                    router.push('/habits');
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Habit Name *</label>
+                  <input
+                    required
+                    type="text"
+                    value={newHabitName}
+                    onChange={(e) => setNewHabitName(e.target.value)}
+                    placeholder="e.g., Morning System Design Sketching"
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
+                    <select
+                      value={newHabitCategory}
+                      onChange={(e) => setNewHabitCategory(e.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="DSA">DSA</option>
+                      <option value="Reading">Reading</option>
+                      <option value="Hobbies">Hobbies</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Weekly Target (m)</label>
+                    <input
+                      type="number"
+                      min={15}
+                      max={3000}
+                      value={newHabitTarget}
+                      onChange={(e) => setNewHabitTarget(parseInt(e.target.value, 10) || 180)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Icon</label>
+                    <select
+                      value={newHabitIcon}
+                      onChange={(e) =>
+                        setNewHabitIcon(e.target.value as 'code-2' | 'book-open' | 'dumbbell' | 'server')
+                      }
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="code-2">Code</option>
+                      <option value="book-open">Book</option>
+                      <option value="dumbbell">Fitness</option>
+                      <option value="server">Systems</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setAdminModal(null)}
+                    className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={habitSaving}
+                    className="rounded-lg bg-mastery px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90 disabled:opacity-60"
+                  >
+                    {habitSaving ? 'Saving...' : 'Create Habit in PostgreSQL'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
       </div>
     </div>
