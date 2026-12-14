@@ -1,0 +1,9 @@
+.git
+.github
+.local
+api/target
+web/node_modules
+web/.next
+web/.env.local
+cpu-scheduling-visualizer-v2
+*.log
