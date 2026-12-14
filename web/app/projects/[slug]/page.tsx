@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, ExternalLink, FolderGit2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ExternalLink, FolderGit2, Pencil } from 'lucide-react';
 import { ASCII_BLUEPRINT_FULL } from '../../../lib/hub-data';
 import { ownerSession } from '../../../lib/owner';
 import { getProjectBySlug } from '../../../lib/projects';
@@ -27,13 +27,24 @@ export default async function ProjectDetailPage({
 
   return (
     <article className="animate-view space-y-6">
-      <Link
-        href="/projects"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-brand"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Projects
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href="/projects"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-brand"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Projects
+        </Link>
+        {isOwner && (
+          <Link
+            href={`/projects?edit=${encodeURIComponent(project.slug)}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit Project
+          </Link>
+        )}
+      </div>
 
       <header className="space-y-4 rounded-2xl border border-brand/40 bg-surface p-6 sm:p-7">
         <div className="flex flex-wrap items-center gap-2">

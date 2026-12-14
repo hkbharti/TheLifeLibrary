@@ -1,12 +1,76 @@
 'use client';
 
-import { useState } from 'react';
-import { Eye, FileText, Lock } from 'lucide-react';
-import { useHub } from '../../components/hub-provider';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Eye, FileText, Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
+import type { BookItem } from '../../lib/hub-data';
+import { useHub, type NewBookInput } from '../../components/hub-provider';
+
+const BOOK_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
 export default function BooksPage() {
-  const { books, isOwner, setActiveBookId, incrementBookPages } = useHub();
-  const [filter, setFilter] = useState<'All' | 'Reading' | 'Completed'>('All');
+  const { books, isOwner, setActiveBookId, incrementBookPages, updateBook, deleteBook, setAdminModal } = useHub();
+  const [filter, setFilter] = useState<'All' | 'Reading' | 'Completed' | 'Queued'>('All');
+  const [editingBook, setEditingBook] = useState<BookItem | null>(null);
+  const [form, setForm] = useState<NewBookInput>({
+    title: '',
+    author: '',
+    category: 'Distributed Systems',
+    status: 'Reading',
+    currentPage: 0,
+    totalPages: 300,
+    rating: 5,
+    accentColor: '#6366F1',
+    publicTakeaway: '',
+    quote: '',
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!editingBook) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) setEditingBook(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [editingBook, saving]);
+
+  function openEditBook(book: BookItem) {
+    setEditingBook(book);
+    setForm({
+      title: book.title,
+      author: book.author,
+      category: book.category,
+      status: book.status,
+      currentPage: book.currentPage,
+      totalPages: book.totalPages,
+      rating: book.rating,
+      accentColor: book.accentColor,
+      publicTakeaway: book.publicTakeaway,
+      quote: book.quote,
+    });
+  }
+
+  async function handleSaveBook(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingBook || !form.title.trim() || !form.author.trim()) return;
+    setSaving(true);
+    const ok = await updateBook(editingBook, {
+      ...form,
+      title: form.title.trim(),
+      author: form.author.trim(),
+      category: form.category.trim() || 'Engineering',
+      publicTakeaway: form.publicTakeaway.trim(),
+      quote: form.quote.trim(),
+    });
+    setSaving(false);
+    if (ok) setEditingBook(null);
+  }
 
   const filtered = books.filter((b) => filter === 'All' || b.status === filter);
 
@@ -33,25 +97,38 @@ export default function BooksPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 self-start rounded-xl border border-hairline bg-obsidian p-1 sm:self-auto">
-          {(
-            [
-              ['All', `All (${books.length})`],
-              ['Reading', 'Reading'],
-              ['Completed', 'Completed'],
-            ] as const
-          ).map(([key, label]) => (
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-1.5 rounded-xl border border-hairline bg-obsidian p-1">
+            {(
+              [
+                ['All', `All (${books.length})`],
+                ['Reading', 'Reading'],
+                ['Queued', 'Queued'],
+                ['Completed', 'Completed'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilter(key)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  filter === key ? 'bg-brand text-brandInk font-semibold' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {isOwner && (
             <button
-              key={key}
               type="button"
-              onClick={() => setFilter(key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                filter === key ? 'bg-brand text-brandInk font-semibold' : 'text-muted hover:text-ink'
-              }`}
+              onClick={() => setAdminModal('book')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-progress px-3.5 py-2 text-xs font-semibold text-obsidian transition hover:opacity-90"
             >
-              {label}
+              <Plus className="h-3.5 w-3.5" />
+              Add Book / Takeaway
             </button>
-          ))}
+          )}
         </div>
       </div>
 
@@ -138,17 +215,40 @@ export default function BooksPage() {
                       <FileText className="h-3.5 w-3.5" />
                       Chapter Takeaways ({book.chapters.length})
                     </button>
-                    {!isDone ? (
-                      <button
-                        type="button"
-                        onClick={() => incrementBookPages(book.id, 15)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-mastery/60 hover:text-mastery"
-                      >
-                        +15 Pages
-                      </button>
-                    ) : (
-                      <span className="text-[11px] text-mastery">✓ Completed &amp; Indexed</span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {!isDone ? (
+                        <button
+                          type="button"
+                          onClick={() => incrementBookPages(book.id, 15)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-mastery/60 hover:text-mastery"
+                        >
+                          +15 Pages
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-mastery">✓ Completed &amp; Saved</span>
+                      )}
+                      {book.dbId && (
+                        <button
+                          type="button"
+                          onClick={() => openEditBook(book)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-brand/60 hover:text-brand"
+                          title={`Edit ${book.title}`}
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Edit
+                        </button>
+                      )}
+                      {book.dbId && (
+                        <button
+                          type="button"
+                          onClick={() => deleteBook(book)}
+                          className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
+                          title={`Remove ${book.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -171,6 +271,184 @@ export default function BooksPage() {
           );
         })}
       </div>
+
+      {/* EDIT BOOK MODAL (PORTALED TO VIEWPORT BODY) */}
+      {editingBook && isOwner && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !saving) setEditingBook(null);
+            }}
+          >
+            <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink">Edit Book Details</h2>
+                  <p className="text-xs text-muted">
+                    Persisted to PostgreSQL via <code className="font-mono">/api/owner/books/{editingBook.dbId}</code>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setEditingBook(null)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+                  aria-label="Close edit book modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveBook} className="space-y-3.5 overflow-y-auto p-6">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Book Title *</label>
+                    <input
+                      required
+                      type="text"
+                      value={form.title}
+                      onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Author *</label>
+                    <input
+                      required
+                      type="text"
+                      value={form.author}
+                      onChange={(e) => setForm((prev) => ({ ...prev, author: e.target.value }))}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
+                    <input
+                      type="text"
+                      value={form.category}
+                      onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Status</label>
+                    <select
+                      value={form.status}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, status: e.target.value as NewBookInput['status'] }))
+                      }
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="Reading">Reading</option>
+                      <option value="Queued">Queued</option>
+                      <option value="Completed">Completed</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Rating (1-5)</label>
+                    <select
+                      value={form.rating}
+                      onChange={(e) => setForm((prev) => ({ ...prev, rating: Number(e.target.value) }))}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      {[5, 4, 3, 2, 1].map((r) => (
+                        <option key={r} value={r}>
+                          {'★'.repeat(r)} ({r})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Current Page</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={form.totalPages}
+                      value={form.currentPage}
+                      onChange={(e) => setForm((prev) => ({ ...prev, currentPage: Math.max(0, Number(e.target.value) || 0) }))}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Total Pages</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={form.totalPages}
+                      onChange={(e) => setForm((prev) => ({ ...prev, totalPages: Math.max(1, Number(e.target.value) || 1) }))}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Spine Accent</label>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      {BOOK_ACCENT_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setForm((prev) => ({ ...prev, accentColor: color }))}
+                          className={`h-6 w-6 rounded-full border-2 transition ${
+                            form.accentColor.toLowerCase() === color.toLowerCase()
+                              ? 'scale-110 border-white'
+                              : 'border-transparent opacity-75 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: color }}
+                          aria-label={`Select color ${color}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Core Public Takeaway</label>
+                  <textarea
+                    rows={2}
+                    value={form.publicTakeaway}
+                    onChange={(e) => setForm((prev) => ({ ...prev, publicTakeaway: e.target.value }))}
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Memorable Quote</label>
+                  <textarea
+                    rows={2}
+                    value={form.quote}
+                    onChange={(e) => setForm((prev) => ({ ...prev, quote: e.target.value }))}
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-hairline pt-4">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setEditingBook(null)}
+                    className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

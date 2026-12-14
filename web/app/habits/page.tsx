@@ -1,18 +1,24 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Clock,
   Code2,
   Dumbbell,
   Lock,
+  Pencil,
   Plus,
   Server,
   Target,
+  Trash2,
+  X,
 } from 'lucide-react';
 import type { HabitTrack, HeatmapDay } from '../../lib/hub-data';
-import { useHub } from '../../components/hub-provider';
+import { useHub, type NewHabitInput } from '../../components/hub-provider';
+
+const HABIT_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
 const DAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
 const MONTHS = ['Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'];
@@ -25,9 +31,57 @@ function HabitIcon({ icon }: { icon: HabitTrack['icon'] }) {
 }
 
 export default function HabitsPage() {
-  const { habits, heatmapData, isOwner, logHabitSession } = useHub();
+  const { habits, heatmapData, isOwner, logHabitSession, updateHabit, deleteHabit, setAdminModal } = useHub();
   const [filter, setFilter] = useState<'All' | 'DSA' | 'Reading' | 'Hobbies'>('All');
   const [hoveredDay, setHoveredDay] = useState<HeatmapDay | null>(null);
+  const [editingHabit, setEditingHabit] = useState<HabitTrack | null>(null);
+  const [form, setForm] = useState<NewHabitInput>({
+    name: '',
+    category: 'DSA',
+    weeklyTargetMins: 180,
+    accentColor: '#6366F1',
+    icon: 'code-2',
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!editingHabit) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) setEditingHabit(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [editingHabit, saving]);
+
+  function openEditHabit(h: HabitTrack) {
+    setEditingHabit(h);
+    setForm({
+      name: h.name,
+      category: h.category,
+      weeklyTargetMins: h.weeklyTargetMins,
+      accentColor: h.accentColor,
+      icon: h.icon,
+    });
+  }
+
+  async function handleSaveHabit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingHabit || !form.name.trim()) return;
+    setSaving(true);
+    const ok = await updateHabit(editingHabit, {
+      ...form,
+      name: form.name.trim(),
+      category: form.category.trim() || 'DSA',
+      weeklyTargetMins: Math.max(15, form.weeklyTargetMins || 180),
+    });
+    setSaving(false);
+    if (ok) setEditingHabit(null);
+  }
 
   const maxStreak = Math.max(...habits.map((h) => h.streak));
   const totalHours = useMemo(() => {
@@ -96,7 +150,7 @@ export default function HabitsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 ['All', 'All Activity'],
@@ -118,6 +172,16 @@ export default function HabitsPage() {
                 {label}
               </button>
             ))}
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => setAdminModal('habit')}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-mastery px-3 py-1.5 text-xs font-semibold text-obsidian transition hover:opacity-90"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Habit
+              </button>
+            )}
           </div>
         </div>
 
@@ -267,14 +331,37 @@ export default function HabitsPage() {
                   <span className="text-[10px] text-muted tabular-nums">
                     {h.weeklyActualMins} / {h.weeklyTargetMins} mins logged
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => logHabitSession(h.id, 30)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Log 30m Session
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => logHabitSession(h.id, 30)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Log 30m Session
+                    </button>
+                    {h.dbId && (
+                      <button
+                        type="button"
+                        onClick={() => openEditHabit(h)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand/60 hover:text-brand"
+                        title={`Edit ${h.name}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                    )}
+                    {h.dbId && (
+                      <button
+                        type="button"
+                        onClick={() => deleteHabit(h)}
+                        className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
+                        title={`Remove ${h.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="mt-4 flex items-center justify-between border-t border-hairline pt-3 text-[10.5px] text-muted">
@@ -289,6 +376,136 @@ export default function HabitsPage() {
           );
         })}
       </div>
+
+      {/* EDIT HABIT MODAL (PORTALED TO VIEWPORT BODY) */}
+      {editingHabit && isOwner && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !saving) setEditingHabit(null);
+            }}
+          >
+            <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink">Edit Habit Track</h2>
+                  <p className="text-xs text-muted">
+                    Persisted to PostgreSQL via <code className="font-mono">/api/owner/habits/{editingHabit.dbId}</code>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setEditingHabit(null)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+                  aria-label="Close edit habit modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveHabit} className="space-y-4 overflow-y-auto p-6">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Habit Name *</label>
+                  <input
+                    required
+                    type="text"
+                    value={form.name}
+                    onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
+                    <select
+                      value={form.category}
+                      onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      {['DSA', 'Reading', 'Hobbies', 'Backend & Java', 'System Design', 'Fitness'].map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Weekly Target (mins)</label>
+                    <input
+                      type="number"
+                      min={15}
+                      step={15}
+                      value={form.weeklyTargetMins}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, weeklyTargetMins: Math.max(15, Number(e.target.value) || 15) }))
+                      }
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Icon</label>
+                    <select
+                      value={form.icon}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, icon: e.target.value as HabitTrack['icon'] }))
+                      }
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="code-2">Code (DSA / Dev)</option>
+                      <option value="book-open">Book (Reading / Study)</option>
+                      <option value="server">Server (Backend / Infra)</option>
+                      <option value="dumbbell">Dumbbell (Fitness / Health)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Accent Color</label>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      {HABIT_ACCENT_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setForm((prev) => ({ ...prev, accentColor: color }))}
+                          className={`h-6 w-6 rounded-full border-2 transition ${
+                            form.accentColor.toLowerCase() === color.toLowerCase()
+                              ? 'scale-110 border-white'
+                              : 'border-transparent opacity-75 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: color }}
+                          aria-label={`Select color ${color}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-hairline pt-4">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setEditingHabit(null)}
+                    className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

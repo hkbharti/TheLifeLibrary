@@ -131,6 +131,25 @@ export default function ProjectsWorkspace({
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
+    setProjects(initialProjects);
+  }, [initialProjects]);
+
+  useEffect(() => {
+    if (!isOwner || typeof window === 'undefined') return;
+    const editSlug = new URLSearchParams(window.location.search).get('edit');
+    if (!editSlug) return;
+    const target = initialProjects.find((p) => p.slug === editSlug);
+    if (target) {
+      setEditingId(target.id);
+      setSlugTouched(true);
+      setForm(fromProject(target));
+      setFormError(null);
+      setModalOpen(true);
+      window.history.replaceState(null, '', '/projects');
+    }
+  }, [isOwner, initialProjects]);
+
+  useEffect(() => {
     if (!modalOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
