@@ -25,6 +25,9 @@ public class OwnerSecurity {
     @Value("${hub.owner:}")
     private String owner;
 
+    @Value("${hub.web-url:http://127.0.0.1:3000}")
+    private String webUrl;
+
     private boolean allowed(Object principal) {
         if (owner.isBlank()) return false;
         if (principal instanceof OidcUser user) {
@@ -37,7 +40,8 @@ public class OwnerSecurity {
     @Bean
     SecurityFilterChain security(HttpSecurity http, ObjectProvider<ClientRegistrationRepository> clients,
                                  ObjectProvider<JwtDecoder> decoders) throws Exception {
-        String login = "http://127.0.0.1:3000/login";
+        String baseUrl = webUrl.replaceAll("/+$", "");
+        String login = baseUrl + "/login";
         http.authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/public/**", "/actuator/health", "/error").permitAll()
             .requestMatchers("/api/owner/**").access((authentication, request) ->
@@ -53,7 +57,7 @@ public class OwnerSecurity {
                         response.sendRedirect(login + "?denied=1");
                         return;
                     }
-                    response.sendRedirect("http://127.0.0.1:3000/");
+                    response.sendRedirect(baseUrl + "/");
                 }));
         }
         if (decoders.getIfAvailable() != null) {
