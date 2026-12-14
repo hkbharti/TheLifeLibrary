@@ -1,21 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
   Copy,
+  Eye,
+  EyeOff,
   KeyRound,
   Lightbulb,
   Lock,
+  Pencil,
+  Plus,
   Search,
   Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {
   highlightCodeHtml,
   VAULT_CATEGORIES,
 } from '../lib/hub-data';
-import type { Note } from '../lib/vault';
+import type { Note, NotePayload } from '../lib/vault';
 import { useHub } from './hub-provider';
 
 function DiffBadge({ diff }: { diff: 'Easy' | 'Medium' | 'Hard' }) {
@@ -40,6 +48,61 @@ function DiffBadge({ diff }: { diff: 'Easy' | 'Medium' | 'Hard' }) {
   );
 }
 
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
+type NoteFormState = {
+  slug: string;
+  title: string;
+  topic: string;
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  timeComplexity: string;
+  spaceComplexity: string;
+  body: string;
+  edgeCases: string;
+  code: string;
+  pythonCode: string;
+  published: boolean;
+};
+
+function emptyNoteForm(): NoteFormState {
+  return {
+    slug: '',
+    title: '',
+    topic: 'Dynamic Programming',
+    difficulty: 'Medium',
+    timeComplexity: 'O(N)',
+    spaceComplexity: 'O(1)',
+    body: '',
+    edgeCases: '',
+    code: '',
+    pythonCode: '',
+    published: false,
+  };
+}
+
+function fromNote(n: Note): NoteFormState {
+  return {
+    slug: n.slug,
+    title: n.title,
+    topic: n.topic,
+    difficulty: n.difficulty ?? 'Medium',
+    timeComplexity: n.timeComplexity ?? '',
+    spaceComplexity: n.spaceComplexity ?? '',
+    body: n.body,
+    edgeCases: n.edgeCases ?? '',
+    code: n.code ?? '',
+    pythonCode: n.pythonCode ?? '',
+    published: n.published !== false,
+  };
+}
+
 export default function VaultWorkspace({
   publishedNotes,
   isSampleMode,
@@ -47,6 +110,7 @@ export default function VaultWorkspace({
   publishedNotes: Note[] | null;
   isSampleMode: boolean;
 }) {
+  const router = useRouter();
   const {
     isOwner,
     dsaEntries,
@@ -57,10 +121,40 @@ export default function VaultWorkspace({
     navigateToTarget,
   } = useHub();
 
+  const [dbNotes, setDbNotes] = useState<Note[] | null>(publishedNotes);
   const [query, setQuery] = useState('');
   const [topic, setTopic] = useState<string>('All');
   const [codeLang, setCodeLang] = useState<'java' | 'python'>('java');
   const [lockedTitle, setLockedTitle] = useState<string>('Recruiter Overview Mode Active');
+
+  // Note Editor Modal state
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [previewTab, setPreviewTab] = useState<'write' | 'preview'>('write');
+  const [form, setForm] = useState<NoteFormState>(emptyNoteForm());
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setDbNotes(publishedNotes);
+  }, [publishedNotes]);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) setEditorOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [editorOpen, saving]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -82,10 +176,10 @@ export default function VaultWorkspace({
     [filtered, selectedDsaId, dsaEntries]
   );
 
-  const filteredPublished = useMemo(() => {
-    if (!publishedNotes) return null;
+  const filteredDbNotes = useMemo(() => {
+    if (!dbNotes) return null;
     const q = query.trim().toLowerCase();
-    return publishedNotes.filter((n) => {
+    return dbNotes.filter((n) => {
       const matchTopic = topic === 'All' || n.topic.toLowerCase() === topic.toLowerCase();
       const matchQuery =
         !q ||
@@ -94,7 +188,136 @@ export default function VaultWorkspace({
         n.body.toLowerCase().includes(q);
       return matchTopic && matchQuery;
     });
-  }, [publishedNotes, query, topic]);
+  }, [dbNotes, query, topic]);
+
+  function openCreateNote() {
+    setEditingId(null);
+    setSlugTouched(false);
+    setPreviewTab('write');
+    setForm(emptyNoteForm());
+    setFormError(null);
+    setEditorOpen(true);
+  }
+
+  function openEditNote(note: Note) {
+    if (!note.id) return;
+    setEditingId(note.id);
+    setSlugTouched(true);
+    setPreviewTab('write');
+    setForm(fromNote(note));
+    setFormError(null);
+    setEditorOpen(true);
+  }
+
+  async function handleSaveNote(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    setSaving(true);
+
+    const payload: NotePayload = {
+      slug: (form.slug.trim() || slugify(form.title)).toLowerCase(),
+      title: form.title.trim(),
+      topic: form.topic.trim(),
+      body: form.body.trim(),
+      code: form.code.trim() || null,
+      pythonCode: form.pythonCode.trim() || null,
+      difficulty: form.difficulty,
+      timeComplexity: form.timeComplexity.trim(),
+      spaceComplexity: form.spaceComplexity.trim(),
+      edgeCases: form.edgeCases.trim(),
+      published: form.published,
+    };
+
+    try {
+      const url = editingId ? `/api/owner/notes/${editingId}` : '/api/owner/notes';
+      const method = editingId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        let msg = `Request failed (${res.status})`;
+        if (res.status === 409) msg = 'A note with this slug already exists.';
+        if (res.status === 401 || res.status === 403) msg = 'Owner session expired. Please sign in again.';
+        setFormError(msg);
+        return;
+      }
+
+      const saved = (await res.json()) as Note;
+      setDbNotes((prev) => {
+        const list = prev ?? [];
+        return editingId ? list.map((n) => (n.id === saved.id ? saved : n)) : [saved, ...list];
+      });
+      setEditorOpen(false);
+      showToast(
+        editingId
+          ? `Updated "${saved.title}" in PostgreSQL`
+          : saved.published
+          ? `Published "${saved.title}" to Vault`
+          : `Saved draft "${saved.title}" to PostgreSQL`
+      );
+      router.refresh();
+    } catch {
+      setFormError('Network error while contacting Spring API.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTogglePublish(note: Note) {
+    if (!note.id) return;
+    setBusyId(note.id);
+    try {
+      const payload: NotePayload = {
+        slug: note.slug,
+        title: note.title,
+        topic: note.topic,
+        body: note.body,
+        code: note.code ?? null,
+        pythonCode: note.pythonCode ?? null,
+        difficulty: note.difficulty ?? 'Medium',
+        timeComplexity: note.timeComplexity ?? '',
+        spaceComplexity: note.spaceComplexity ?? '',
+        edgeCases: note.edgeCases ?? '',
+        published: note.published === false,
+      };
+      const res = await fetch(`/api/owner/notes/${note.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        showToast('Could not update note publication status');
+        return;
+      }
+      const updated = (await res.json()) as Note;
+      setDbNotes((prev) => (prev ?? []).map((n) => (n.id === updated.id ? updated : n)));
+      showToast(updated.published ? `Published "${updated.title}"` : `Withdrew "${updated.title}" to Drafts`);
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDeleteNote(note: Note) {
+    if (!note.id) return;
+    setBusyId(note.id);
+    try {
+      const res = await fetch(`/api/owner/notes/${note.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        showToast('Failed to delete note');
+        return;
+      }
+      setDbNotes((prev) => (prev ?? []).filter((n) => n.id !== note.id));
+      setConfirmDeleteId(null);
+      showToast(`Deleted "${note.title}"`);
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <section className="animate-view space-y-5">
@@ -112,7 +335,7 @@ export default function VaultWorkspace({
             />
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span
               className={`rounded-md border px-2.5 py-1 text-[10.5px] font-semibold ${
                 isOwner
@@ -123,8 +346,18 @@ export default function VaultWorkspace({
               {isOwner ? 'OWNER FULL WORKBENCH' : 'RECRUITER OVERVIEW'}
             </span>
             <div className="text-xs text-muted tabular-nums">
-              Showing <span className="font-semibold text-ink">{filtered.length}</span> entries
+              Showing <span className="font-semibold text-ink">{filtered.length}</span> patterns
             </div>
+            {isOwner && !isSampleMode && (
+              <button
+                type="button"
+                onClick={openCreateNote}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brandInk shadow-sm transition hover:bg-brandHover hover:text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New Note
+              </button>
+            )}
           </div>
         </div>
 
@@ -147,7 +380,136 @@ export default function VaultWorkspace({
         </div>
       </div>
 
-      {/* ROLE-AWARE VAULT CONTENT */}
+      {/* Database-Backed PostgreSQL Notes (Published + Owner Drafts) */}
+      {filteredDbNotes !== null && (
+        <div className="rounded-2xl border border-hairline bg-surface p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+            <div>
+              <h2 className="font-display text-sm font-bold text-ink">
+                {isOwner ? 'PostgreSQL Vault Notes (Published & Drafts)' : 'Published Notes Feed'}
+              </h2>
+              <p className="text-xs text-muted">
+                {isSampleMode
+                  ? 'Local example notes (configure HUB_API_URL to load from Spring Boot + PostgreSQL)'
+                  : isOwner
+                  ? 'Saved in PostgreSQL — drafts stay private until published'
+                  : 'Served live from Spring Boot /api/public/notes'}
+              </p>
+            </div>
+            <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10px] font-semibold text-mastery tabular-nums">
+              {filteredDbNotes.length} {filteredDbNotes.length === 1 ? 'note' : 'notes'}
+            </span>
+          </div>
+
+          {filteredDbNotes.length === 0 ? (
+            <p className="mt-3 text-xs text-muted">
+              No PostgreSQL notes match the current filter. {isOwner ? 'Click "+ New Note" above to write one.' : ''}
+            </p>
+          ) : (
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {filteredDbNotes.map((note) => (
+                <div
+                  key={note.slug}
+                  className="flex flex-col justify-between rounded-xl border border-hairline bg-obsidian p-4 transition hover:border-brand/50"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded border border-brand/30 bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-brand">
+                          {note.topic}
+                        </span>
+                        {note.difficulty && <DiffBadge diff={note.difficulty} />}
+                      </div>
+                      {isOwner && (
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${
+                            note.published === false
+                              ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                              : 'border-mastery/30 bg-mastery/10 text-mastery'
+                          }`}
+                        >
+                          {note.published === false ? 'DRAFT' : 'PUBLISHED'}
+                        </span>
+                      )}
+                    </div>
+
+                    <Link
+                      href={`/vault/${note.slug}`}
+                      className="mt-2 block font-display text-sm font-bold text-ink transition hover:text-brand"
+                    >
+                      {note.title}
+                    </Link>
+                    <p className="mt-1 line-clamp-2 text-xs text-muted">{note.body}</p>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline/70 pt-3">
+                    <Link
+                      href={`/vault/${note.slug}`}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
+                    >
+                      Read Note
+                      <ArrowUpRight className="h-3 w-3" />
+                    </Link>
+
+                    {isOwner && note.id && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={busyId === note.id}
+                          onClick={() => openEditNote(note)}
+                          className="rounded border border-hairline bg-surface p-1 text-muted transition hover:border-brand/50 hover:text-brand"
+                          title="Edit note"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === note.id}
+                          onClick={() => handleTogglePublish(note)}
+                          className="rounded border border-hairline bg-surface p-1 text-muted transition hover:border-mastery/50 hover:text-mastery"
+                          title={note.published === false ? 'Publish note' : 'Withdraw to draft'}
+                        >
+                          {note.published === false ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                        </button>
+                        {confirmDeleteId === note.id ? (
+                          <div className="flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 text-[10px]">
+                            <button
+                              type="button"
+                              disabled={busyId === note.id}
+                              onClick={() => handleDeleteNote(note)}
+                              className="font-semibold text-rose-400 hover:underline"
+                            >
+                              Yes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="text-muted hover:text-ink"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(note.id ?? null)}
+                            className="rounded border border-hairline bg-surface p-1 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
+                            title="Delete note"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ROLE-AWARE DSA WORKBENCH */}
       {!isOwner ? (
         <div className="space-y-4">
           {/* 4 Vault Summary Stats */}
@@ -159,7 +521,7 @@ export default function VaultWorkspace({
             </div>
             <div className="rounded-2xl border border-hairline bg-surface p-4">
               <span className="text-[10px] uppercase tracking-wider text-muted">Published Notes</span>
-              <div className="mt-1 text-2xl font-bold text-mastery tabular-nums">{publishedNotes?.length ?? 0}</div>
+              <div className="mt-1 text-2xl font-bold text-mastery tabular-nums">{dbNotes?.length ?? 0}</div>
               <span className="text-[11px] text-muted">
                 {isSampleMode ? 'Local examples' : 'Served from PostgreSQL'}
               </span>
@@ -187,8 +549,8 @@ export default function VaultWorkspace({
               <div>
                 <h2 className="font-display text-sm font-bold text-ink">{lockedTitle}</h2>
                 <p className="mt-0.5 text-xs text-muted">
-                  Full code implementations, personal intuition notes, edge cases, and ML semantic links are private to
-                  Owner Mode.
+                  Full code implementations, personal intuition notes, edge cases, and private drafts are visible only
+                  in Owner Mode.
                 </p>
               </div>
             </div>
@@ -390,16 +752,16 @@ export default function VaultWorkspace({
             </div>
           )}
 
-          {/* Right Sticky ML Semantic Connections Rail (3 cols) */}
+          {/* Right Sticky Related Rail (3 cols) */}
           {activeEntry && (
             <aside className="space-y-4 lg:sticky lg:top-20 lg:col-span-3">
               <div className="space-y-3 rounded-2xl border border-brand/35 bg-surface p-4">
                 <div>
                   <div className="flex items-center gap-1.5 font-display text-xs font-bold text-ink">
                     <Sparkles className="h-3.5 w-3.5 text-brand" />
-                    ML Semantic Connections
+                    Related Knowledge Links
                   </div>
-                  <p className="mt-0.5 text-[10px] text-muted">all-MiniLM-L6-v2 • pgvector HNSW</p>
+                  <p className="mt-0.5 text-[10px] text-muted">Curated links • pgvector similarity planned</p>
                 </div>
 
                 <div className="space-y-2">
@@ -418,9 +780,6 @@ export default function VaultWorkspace({
                         >
                           {link.targetType === 'book' ? 'Book Takeaway' : 'DSA Vault'}
                         </span>
-                        <span className="rounded bg-mastery/15 px-1.5 py-0.5 text-[10px] font-semibold text-mastery tabular-nums">
-                          {Math.round(parseFloat(link.score) * 100)}% match
-                        </span>
                       </div>
                       <div className="mt-1 text-xs font-medium text-ink">{link.title}</div>
                     </button>
@@ -429,7 +788,7 @@ export default function VaultWorkspace({
               </div>
 
               <div className="space-y-2 rounded-2xl border border-hairline bg-surface p-4">
-                <div className="text-[10.5px] uppercase tracking-wider text-muted">Indexed Keywords</div>
+                <div className="text-[10.5px] uppercase tracking-wider text-muted">Keywords</div>
                 <div className="flex flex-wrap gap-1.5">
                   {activeEntry.keywords.map((k) => (
                     <span
@@ -446,49 +805,274 @@ export default function VaultWorkspace({
         </div>
       )}
 
-      {/* Database-Backed Published Notes from Spring Boot */}
-      {filteredPublished !== null && (
-        <div className="rounded-2xl border border-hairline bg-surface p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-            <div>
-              <h2 className="font-display text-sm font-bold text-ink">Published Notes Feed</h2>
-              <p className="text-xs text-muted">
-                {isSampleMode
-                  ? 'Local example notes (configure HUB_API_URL to load from Spring Boot + PostgreSQL)'
-                  : 'Served live from Spring Boot /api/public/notes'}
-              </p>
-            </div>
-            <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10px] font-semibold text-mastery">
-              {filteredPublished.length} published
-            </span>
-          </div>
+      {/* CREATE / EDIT NOTE MODAL (PORTALED TO VIEWPORT BODY) */}
+      {editorOpen && isOwner && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !saving) setEditorOpen(false);
+            }}
+          >
+            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+              <div className="flex shrink-0 items-center justify-between border-b border-hairline bg-surface px-6 py-4">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink">
+                    {editingId ? 'Edit Vault Note' : 'New Vault Note'}
+                  </h2>
+                  <p className="text-xs text-muted">
+                    Persisted to PostgreSQL via Spring Boot <code className="font-mono">/api/owner/notes</code>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex rounded-lg border border-hairline bg-obsidian p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewTab('write')}
+                      className={`rounded-md px-2.5 py-1 font-semibold ${
+                        previewTab === 'write' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      Write
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewTab('preview')}
+                      className={`rounded-md px-2.5 py-1 font-semibold ${
+                        previewTab === 'preview' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      Preview
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setEditorOpen(false)}
+                    className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+                    aria-label="Close note editor"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
 
-          {filteredPublished.length === 0 ? (
-            <p className="mt-3 text-xs text-muted">No published notes match the current search filter.</p>
-          ) : (
-            <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-3">
-              {filteredPublished.map((note) => (
-                <Link
-                  key={note.slug}
-                  href={`/vault/${note.slug}`}
-                  className="group rounded-xl border border-hairline bg-obsidian p-3.5 transition hover:border-brand/60 hover:bg-surfaceHover"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded border border-brand/30 bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-brand">
-                      {note.topic}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-muted group-hover:text-brand" />
+              <form onSubmit={handleSaveNote} className="space-y-4 overflow-y-auto p-6">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400"
+                  >
+                    {formError}
                   </div>
-                  <div className="mt-2 font-display text-xs font-bold text-ink group-hover:text-brand">
-                    {note.title}
+                )}
+
+                {previewTab === 'preview' ? (
+                  <div className="space-y-4 rounded-xl border border-hairline bg-obsidian p-5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded border border-brand/30 bg-brand/15 px-2 py-0.5 text-[10.5px] font-semibold text-brand">
+                        {form.topic || 'Topic'}
+                      </span>
+                      <DiffBadge diff={form.difficulty} />
+                      <span className="font-mono text-[10.5px] text-muted">
+                        /{form.slug || slugify(form.title) || 'slug'}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-xl font-bold text-ink">{form.title || 'Untitled note'}</h3>
+                    {(form.timeComplexity || form.spaceComplexity) && (
+                      <div className="flex gap-3 font-mono text-xs">
+                        {form.timeComplexity && <span className="text-mastery">Time: {form.timeComplexity}</span>}
+                        {form.spaceComplexity && <span className="text-brand">Space: {form.spaceComplexity}</span>}
+                      </div>
+                    )}
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">
+                      {form.body || 'No body text yet.'}
+                    </p>
+                    {form.edgeCases && (
+                      <div className="rounded-lg border border-hairline bg-surface p-3 text-xs text-muted">
+                        <strong className="text-progress">Edge Cases:</strong> {form.edgeCases}
+                      </div>
+                    )}
+                    {form.code && (
+                      <pre className="overflow-x-auto rounded-lg border border-hairline bg-[#0B0B0E] p-3 font-mono text-xs text-[#edf1f6]">
+                        <code dangerouslySetInnerHTML={{ __html: highlightCodeHtml(form.code) }} />
+                      </pre>
+                    )}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[11px] text-muted">{note.body}</p>
-                </Link>
-              ))}
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">Note Title *</label>
+                        <input
+                          required
+                          type="text"
+                          value={form.title}
+                          onChange={(e) => {
+                            const title = e.target.value;
+                            setForm((prev) => ({
+                              ...prev,
+                              title,
+                              slug: slugTouched ? prev.slug : slugify(title),
+                            }));
+                          }}
+                          placeholder="e.g., Dijkstra Shortest Path"
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">URL Slug *</label>
+                        <input
+                          required
+                          type="text"
+                          pattern="^[a-z0-9]+(-[a-z0-9]+)*$"
+                          value={form.slug}
+                          onChange={(e) => {
+                            setSlugTouched(true);
+                            setForm((prev) => ({ ...prev, slug: e.target.value.toLowerCase() }));
+                          }}
+                          placeholder="dijkstra-shortest-path"
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">Topic *</label>
+                        <input
+                          required
+                          type="text"
+                          value={form.topic}
+                          onChange={(e) => setForm((prev) => ({ ...prev, topic: e.target.value }))}
+                          placeholder="Graphs"
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">Difficulty</label>
+                        <select
+                          value={form.difficulty}
+                          onChange={(e) =>
+                            setForm((prev) => ({ ...prev, difficulty: e.target.value as 'Easy' | 'Medium' | 'Hard' }))
+                          }
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                        >
+                          <option value="Easy">Easy</option>
+                          <option value="Medium">Medium</option>
+                          <option value="Hard">Hard</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">Time Big-O</label>
+                        <input
+                          type="text"
+                          value={form.timeComplexity}
+                          onChange={(e) => setForm((prev) => ({ ...prev, timeComplexity: e.target.value }))}
+                          placeholder="O(E log V)"
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">Space Big-O</label>
+                        <input
+                          type="text"
+                          value={form.spaceComplexity}
+                          onChange={(e) => setForm((prev) => ({ ...prev, spaceComplexity: e.target.value }))}
+                          placeholder="O(V + E)"
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">
+                        Intuition &amp; Explanation *
+                      </label>
+                      <textarea
+                        required
+                        rows={4}
+                        value={form.body}
+                        onChange={(e) => setForm((prev) => ({ ...prev, body: e.target.value }))}
+                        placeholder="Explain the invariant, algorithm steps, and trade-offs..."
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">
+                        Edge Cases &amp; Production Notes
+                      </label>
+                      <input
+                        type="text"
+                        value={form.edgeCases}
+                        onChange={(e) => setForm((prev) => ({ ...prev, edgeCases: e.target.value }))}
+                        placeholder="e.g., Integer overflow, empty inputs, negative weights"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">
+                          Primary Code (Java / SQL)
+                        </label>
+                        <textarea
+                          rows={4}
+                          value={form.code}
+                          onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))}
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">
+                          Python 3 Code (optional)
+                        </label>
+                        <textarea
+                          rows={4}
+                          value={form.pythonCode}
+                          onChange={(e) => setForm((prev) => ({ ...prev, pythonCode: e.target.value }))}
+                          className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="flex items-center gap-3 rounded-xl border border-hairline bg-obsidian px-4 py-3 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2 text-ink">
+                    <input
+                      type="checkbox"
+                      checked={form.published}
+                      onChange={(e) => setForm((prev) => ({ ...prev, published: e.target.checked }))}
+                      className="h-4 w-4 accent-[#a5b4fc]"
+                    />
+                    <span>Publish publicly (uncheck to save as private Draft)</span>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-hairline pt-4">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setEditorOpen(false)}
+                    className="rounded-lg border border-hairline bg-obsidian px-4 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-lg bg-brand px-5 py-2 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : editingId ? 'Save Changes' : form.published ? 'Publish Note' : 'Save Draft'}
+                  </button>
+                </div>
+              </form>
             </div>
-          )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

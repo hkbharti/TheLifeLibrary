@@ -925,13 +925,39 @@ function AdminLogModal() {
 
         {adminModal === 'dsa' && (
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!dsaTitle.trim() || !dsaApproach.trim()) return;
+              try {
+                const res = await fetch('/api/owner/notes', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    slug: '',
+                    title: dsaTitle.trim(),
+                    topic: dsaTopic,
+                    body: dsaApproach.trim(),
+                    code: dsaJava.trim() || null,
+                    pythonCode: null,
+                    difficulty: dsaDiff,
+                    timeComplexity: dsaTime.trim() || 'O(N)',
+                    spaceComplexity: dsaSpace.trim() || 'O(1)',
+                    edgeCases: '',
+                    published: true,
+                  }),
+                });
+                if (!res.ok) {
+                  showToast(`Could not save note to PostgreSQL (${res.status})`);
+                  return;
+                }
+              } catch {
+                showToast('Network error while saving note to PostgreSQL');
+                return;
+              }
               addDsaEntry({
                 id: 'dsa-' + Date.now(),
                 title: dsaTitle.trim(),
-                platform: 'Custom Vault Entry',
+                platform: 'PostgreSQL Vault',
                 difficulty: dsaDiff,
                 topic: dsaTopic,
                 timeComplexity: dsaTime.trim() || 'O(N)',
@@ -950,6 +976,8 @@ function AdminLogModal() {
               setDsaTitle('');
               setDsaApproach('');
               setAdminModal(null);
+              router.push('/vault');
+              router.refresh();
             }}
             className="space-y-3.5 p-5"
           >
@@ -1058,7 +1086,7 @@ function AdminLogModal() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white"
               >
                 <Cpu className="h-3.5 w-3.5" />
-                Save &amp; Embed Vector
+                Save to PostgreSQL
               </button>
             </div>
           </form>
