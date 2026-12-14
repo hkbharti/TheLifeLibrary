@@ -260,7 +260,7 @@ export default function BooksPage() {
                       <Eye className="h-3.5 w-3.5 text-brand" />
                       View Public Summary
                     </button>
-                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10px] font-medium text-progress">
                       <Lock className="h-3 w-3" />
                       Owner-Only Notes
                     </span>

@@ -232,7 +232,7 @@ export default function OverviewWorkspace({
                 <span className="h-2 w-2 rounded-full bg-mastery" />
                 2+ YRS JAVA ENGINEER @ TCS
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-progress/30 bg-progress/10 px-2.5 py-1 text-[11px] font-medium text-progress">
                 🏆 2× TCS Award Winner
               </span>
             </div>
@@ -1246,7 +1246,7 @@ export default function OverviewWorkspace({
                       {job.awards.map((award) => (
                         <span
                           key={award}
-                          className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300"
+                          className="inline-flex items-center gap-1 rounded-md border border-progress/30 bg-progress/10 px-2.5 py-0.5 text-[11px] font-medium text-progress"
                         >
                           🏆 {award}
                         </span>

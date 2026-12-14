@@ -444,7 +444,7 @@ export default function ProjectsWorkspace({
                         className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                           project.published
                             ? 'border-mastery/35 bg-mastery/15 text-mastery'
-                            : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                            : 'border-progress/35 bg-progress/10 text-progress'
                         }`}
                       >
                         {project.published ? 'PUBLISHED' : 'DRAFT (PRIVATE)'}

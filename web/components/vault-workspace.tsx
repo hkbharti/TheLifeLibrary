@@ -424,7 +424,7 @@ export default function VaultWorkspace({
                         <span
                           className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${
                             note.published === false
-                              ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                              ? 'border-progress/35 bg-progress/10 text-progress'
                               : 'border-mastery/30 bg-mastery/10 text-mastery'
                           }`}
                         >
@@ -543,7 +543,7 @@ export default function VaultWorkspace({
           {/* Locked Preview Banner */}
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/35 bg-surface p-4 sm:flex-row sm:items-center sm:p-5">
             <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-300">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-progress/35 bg-progress/10 text-progress">
                 <Lock className="h-4 w-4" />
               </span>
               <div>
@@ -602,7 +602,7 @@ export default function VaultWorkspace({
                       <span className="rounded bg-obsidian px-2 py-0.5 text-mastery">Time: {item.timeComplexity}</span>
                       <span className="rounded bg-obsidian px-2 py-0.5 text-brand">Space: {item.spaceComplexity}</span>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-[10.5px] text-muted transition group-hover:text-amber-300">
+                    <span className="inline-flex items-center gap-1 text-[10.5px] text-muted transition group-hover:text-progress">
                       <Lock className="h-3 w-3" />
                       Code Private
                     </span>

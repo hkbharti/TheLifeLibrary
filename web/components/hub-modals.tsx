@@ -26,6 +26,19 @@ import {
 import { useHub } from './hub-provider';
 
 export default function HubModals() {
+  const { briefOpen, commandOpen, archModal, resumeOpen, adminModal, activeBookId } = useHub();
+  const anyModalOpen =
+    briefOpen || commandOpen || Boolean(archModal) || resumeOpen || Boolean(adminModal) || Boolean(activeBookId);
+
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [anyModalOpen]);
+
   return (
     <>
       <BriefDrawer />
@@ -97,8 +110,8 @@ function BriefDrawer() {
             </div>
           </div>
 
-          <div className="space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5">
-            <div className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300">
+          <div className="space-y-1.5 rounded-xl border border-progress/30 bg-progress/10 p-3.5">
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-progress">
               Verified Recognition @ TCS
             </div>
             <div className="text-xs font-semibold text-ink">🏆 Team of the Year - QA</div>
@@ -651,9 +664,9 @@ function BookDetailModal() {
               )}
             </>
           ) : (
-            <div className="flex flex-col justify-between gap-3 rounded-xl border border-amber-500/35 bg-obsidian p-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-progress/35 bg-obsidian p-4 sm:flex-row sm:items-center">
               <div className="flex items-start gap-3">
-                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-progress" />
                 <div>
                   <div className="text-xs font-bold text-ink">Chapter-by-Chapter Personal Notes Locked</div>
                   <p className="mt-0.5 text-[11px] text-muted">

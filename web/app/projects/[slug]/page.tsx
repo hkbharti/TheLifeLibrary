@@ -61,7 +61,7 @@ export default async function ProjectDetailPage({
           )}
           {project.timeframe && <span className="text-xs text-muted">{project.timeframe}</span>}
           {!project.published && (
-            <span className="rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+            <span className="rounded-md border border-progress/35 bg-progress/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-progress">
               DRAFT (OWNER PREVIEW)
             </span>
           )}

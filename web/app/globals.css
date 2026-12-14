@@ -162,11 +162,32 @@ textarea:focus-visible {
   }
 }
 
-/* Print Styles for Resume / CV Modal */
+/* Print Styles for Resume / CV Modal & /resume Page */
 @media print {
   @page {
     size: A4;
     margin: 12mm;
+  }
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --t-obsidian: #ffffff;
+    --t-surface: #ffffff;
+    --t-surface-hover: #f8fafc;
+    --t-hairline: #cbd5e1;
+    --t-ink: #0f172a;
+    --t-muted: #334155;
+    --t-brand: #3730a3;
+    --t-brand-ink: #ffffff;
+    --t-mastery: #047857;
+    --t-progress: #b45309;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
   }
   body * {
     visibility: hidden;
@@ -176,12 +197,20 @@ textarea:focus-visible {
     visibility: visible;
   }
   #resume-printable {
-    position: fixed;
-    inset: 0;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none !important;
     background: #ffffff !important;
-    color: #09090b !important;
-    padding: 24px !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+    margin: 0 !important;
     border: none !important;
+    box-shadow: none !important;
     overflow: visible !important;
+  }
+  .print-hide {
+    display: none !important;
   }
 }

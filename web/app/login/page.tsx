@@ -74,7 +74,7 @@ export default async function Login({
               Continue with Keycloak
             </a>
           ) : (
-            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300">
+            <div className="rounded-xl border border-progress/35 bg-progress/10 px-3.5 py-2.5 text-xs text-progress">
               Owner sign-in is unavailable because <code className="font-mono">HUB_API_URL</code> is not configured.
             </div>
           )}

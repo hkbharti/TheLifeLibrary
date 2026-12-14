@@ -61,7 +61,7 @@ export default function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-hairline bg-obsidian/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-hairline bg-obsidian/90 backdrop-blur-md print:hidden">
       <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-6 lg:px-8 xl:px-10">
         <div className="flex h-16 items-center justify-between gap-4">
           {/* Left: Monogram + Identity + Role Badge */}
@@ -116,11 +116,12 @@ export default function SiteHeader() {
               <button
                 type="button"
                 onClick={() => setBriefOpen(true)}
-                className="hidden md:inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand/40 bg-brand/15 px-2.5 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand/40 bg-brand/15 px-2 sm:px-2.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
                 title="Open 30-Second Recruiter Brief"
+                aria-label="Open 30-Second Recruiter Brief"
               >
                 <Zap className="h-3.5 w-3.5" />
-                <span>Introduction</span>
+                <span className="hidden md:inline">Introduction</span>
               </button>
             )}
 
@@ -201,26 +202,28 @@ export default function SiteHeader() {
           </div>
         </div>
 
-        {/* Mobile / Tablet Horizontal Scrollable Tabs */}
-        <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-hairline/70 py-2">
-          {visibleTabs.map((tab) => {
-            const active = isActive(tab.href);
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                aria-current={active ? 'page' : undefined}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  active
-                    ? 'bg-brand text-brandInk font-semibold shadow-sm'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </div>
+        {/* Mobile / Tablet Horizontal Scrollable Tabs (only when multiple tabs exist) */}
+        {visibleTabs.length > 1 && (
+          <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-hairline/70 py-2">
+            {visibleTabs.map((tab) => {
+              const active = isActive(tab.href);
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? 'bg-brand text-brandInk font-semibold shadow-sm'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
     </header>
   );

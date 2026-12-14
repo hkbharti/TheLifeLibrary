@@ -58,7 +58,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           }}
         />
       </head>
-      <body className="min-h-screen bg-obsidian text-ink selection:bg-brand/30 selection:text-white">
+      <body className="min-h-screen bg-obsidian text-ink selection:bg-brand/25 selection:text-ink">
         <a
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-xs focus:text-ink"
           href="#content"
