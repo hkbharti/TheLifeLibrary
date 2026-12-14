@@ -53,7 +53,7 @@ public class OwnerSecurity {
                         response.sendRedirect(login + "?denied=1");
                         return;
                     }
-                    response.sendRedirect("http://127.0.0.1:3000/studio");
+                    response.sendRedirect("http://127.0.0.1:3000/");
                 }));
         }
         if (decoders.getIfAvailable() != null) {
