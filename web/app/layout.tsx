@@ -1,36 +1,75 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import Navigation from './navigation';
-import HeaderActions from './header-actions';
+import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { api, ownerSession } from '../lib/owner';
+import { HubProvider } from '../components/hub-provider';
+import SiteHeader from '../components/site-header';
+import HubModals from '../components/hub-modals';
 import './globals.css';
 
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-plus-jakarta-sans',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'Hrishikesh Bharti | Engineering & learning',
-  description: 'Projects, engineering notes, reading and deliberate practice.',
+  title: 'Hrishikesh Bharti — Java / Spring Boot / ML Portfolio & Knowledge Hub',
+  description:
+    'Software Developer specializing in Java, Spring Boot, CI/CD automation, and applied ML. Interactive portfolio, DSA vault, bookshelf, and consistency tracker.',
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  let session: { csrf: string } | null = null;
+  try {
+    session = await ownerSession();
+  } catch {
+    session = null;
+  }
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: "try { const theme = localStorage.getItem('hub-theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; } catch {}" }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try { const t = localStorage.getItem('hub-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}",
+          }}
+        />
       </head>
-      <body>
-        <a className="skip" href="#content">Skip to content</a>
-        <header className="site-header">
-          <div className="header-inner">
-            <div className="header-top">
-              <Link className="identity" href="/">
-                <span className="monogram" aria-hidden="true">HB</span>
-                <span>Hrishikesh Bharti</span>
-                <span className="portfolio-badge">Portfolio</span>
-              </Link>
-              <HeaderActions />
-            </div>
-            <Navigation />
-          </div>
-        </header>
-        <main id="content" tabIndex={-1}>{children}</main>
+      <body className="min-h-screen bg-obsidian text-ink selection:bg-brand/30 selection:text-white">
+        <a
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-xs focus:text-ink"
+          href="#content"
+        >
+          Skip to content
+        </a>
+        <HubProvider
+          initialAuthenticated={Boolean(session)}
+          initialCsrf={session?.csrf ?? null}
+          apiUrl={api ?? null}
+        >
+          <SiteHeader />
+          <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
+            {children}
+          </main>
+          <HubModals />
+        </HubProvider>
       </body>
     </html>
   );

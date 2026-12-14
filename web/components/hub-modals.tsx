@@ -1,0 +1,1391 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Copy,
+  Cpu,
+  Download,
+  FileText,
+  Lock,
+  Mail,
+  Phone,
+  Printer,
+  ShieldCheck,
+  Sparkles,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  ARCH_NODE_SPECS,
+  ASCII_BLUEPRINT_FULL,
+  buildSemanticMatches,
+} from '../lib/hub-data';
+import { useHub } from './hub-provider';
+
+export default function HubModals() {
+  return (
+    <>
+      <BriefDrawer />
+      <ArchModal />
+      <CommandModal />
+      <BookDetailModal />
+      <AdminLogModal />
+      <ResumeModal />
+      <ToastStack />
+    </>
+  );
+}
+
+/* =========================================================================
+   1. 30-SECOND RECRUITER BRIEF SLIDE-OVER DRAWER
+   ========================================================================= */
+function BriefDrawer() {
+  const { briefOpen, setBriefOpen, setResumeOpen, copyToClipboard } = useHub();
+  if (!briefOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setBriefOpen(false);
+      }}
+    >
+      <aside className="flex h-full w-full max-w-md flex-col justify-between overflow-y-auto border-l border-hairline bg-surface p-6 shadow-modal animate-drawer">
+        <div className="space-y-5">
+          <div className="flex items-start justify-between gap-3 border-b border-hairline pb-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/35 bg-brand/15 px-2.5 py-0.5 text-[10px] font-semibold text-brand">
+                <Zap className="h-3 w-3" />
+                30-SECOND EXECUTIVE BRIEF
+              </span>
+              <h2 className="mt-2 font-display text-xl font-extrabold text-ink">Hrishikesh Bharti</h2>
+              <p className="text-xs text-muted">Backend Java &amp; Spring Boot Engineer • TCS</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBriefOpen(false)}
+              className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted hover:text-ink"
+              aria-label="Close introduction drawer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl border border-hairline bg-obsidian p-3">
+              <span className="text-[10px] uppercase text-muted">Experience</span>
+              <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">2+ Years</div>
+              <span className="text-[11px] text-brand">TCS + MetaBrix</span>
+            </div>
+            <div className="rounded-xl border border-hairline bg-obsidian p-3">
+              <span className="text-[10px] uppercase text-muted">Reliability</span>
+              <div className="mt-0.5 text-lg font-bold text-mastery tabular-nums">99%</div>
+              <span className="text-[11px] text-muted">Prod Java Services</span>
+            </div>
+            <div className="rounded-xl border border-hairline bg-obsidian p-3">
+              <span className="text-[10px] uppercase text-muted">Deploy Effort</span>
+              <div className="mt-0.5 text-lg font-bold text-ink tabular-nums">-40%</div>
+              <span className="text-[11px] text-muted">Bash Automation</span>
+            </div>
+            <div className="rounded-xl border border-hairline bg-obsidian p-3">
+              <span className="text-[10px] uppercase text-muted">Release Speed</span>
+              <div className="mt-0.5 text-lg font-bold text-progress tabular-nums">+30%</div>
+              <span className="text-[11px] text-muted">Jenkins &amp; Docker</span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5">
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300">
+              Verified Recognition @ TCS
+            </div>
+            <div className="text-xs font-semibold text-ink">🏆 Team of the Year - QA</div>
+            <div className="text-xs font-semibold text-ink">🏆 Delivery Team of the Year</div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[10.5px] uppercase tracking-wider text-muted">Core Production Stack</div>
+            <div className="flex flex-wrap gap-1.5">
+              <span className="rounded-md border border-brand/35 bg-brand/15 px-2.5 py-1 text-[11px] font-semibold text-brand">
+                Java (Primary)
+              </span>
+              <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2.5 py-1 text-[11px] text-mastery">
+                Spring Boot
+              </span>
+              {['REST APIs & JUnit', 'MySQL / Oracle DB', 'Jenkins & Docker', 'Linux & Bash', 'Python / NLP / LLM'].map(
+                (item) => (
+                  <span
+                    key={item}
+                    className="rounded-md border border-hairline bg-obsidian px-2.5 py-1 text-[11px] text-ink"
+                  >
+                    {item}
+                  </span>
+                )
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-hairline bg-obsidian p-3.5 text-xs">
+            <div className="text-[10px] uppercase tracking-wider text-muted">Education</div>
+            <div className="mt-1 font-semibold text-ink">B.Tech Computer Science — LPU (2020–2024)</div>
+            <div className="mt-0.5 text-muted">GPA: 7.89 / 10 • ML, AI, DBMS • Certifications: DSA, NLP, DBMS</div>
+          </div>
+        </div>
+
+        <div className="mt-6 space-y-2 border-t border-hairline pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              setBriefOpen(false);
+              setResumeOpen(true);
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white"
+          >
+            <Printer className="h-4 w-4" />
+            View / Print Resume PDF
+          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                copyToClipboard('hrishikesh.bharti.dev@gmail.com', 'Email copied: hrishikesh.bharti.dev@gmail.com')
+              }
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-[11px] text-ink transition hover:border-brand/50"
+            >
+              <Mail className="h-3.5 w-3.5 text-brand" />
+              Copy Email
+            </button>
+            <button
+              type="button"
+              onClick={() => copyToClipboard('+91-7209739906', 'Phone copied: +91-7209739906')}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-[11px] text-ink transition hover:border-mastery/50"
+            >
+              <Phone className="h-3.5 w-3.5 text-mastery" />
+              Copy Phone
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+/* =========================================================================
+   2. SYSTEM ARCHITECTURE MODAL (4-TIER + ASCII)
+   ========================================================================= */
+function ArchModal() {
+  const { archModal, setArchModal, copyToClipboard } = useHub();
+  const [selectedNode, setSelectedNode] = useState<keyof typeof ARCH_NODE_SPECS>('backend');
+
+  if (!archModal) return null;
+  const spec = ARCH_NODE_SPECS[selectedNode];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setArchModal(null);
+      }}
+    >
+      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-hairline bg-surface p-6 shadow-modal animate-view">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
+          <div>
+            <span className="text-[11px] uppercase tracking-wider text-brand">System Architecture Blueprint</span>
+            <h3 className="mt-0.5 font-display text-lg font-bold text-ink">
+              Hrishikesh Bharti — Modular Java Monolith + Python ML Inference
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-xl border border-hairline bg-obsidian p-1">
+              <button
+                type="button"
+                onClick={() => setArchModal('topology')}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  archModal === 'topology' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                }`}
+              >
+                Interactive 4-Tier Topology
+              </button>
+              <button
+                type="button"
+                onClick={() => setArchModal('ascii')}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  archModal === 'ascii' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                }`}
+              >
+                ASCII System Blueprint
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setArchModal(null)}
+              className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted hover:text-ink"
+              aria-label="Close architecture modal"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {archModal === 'topology' ? (
+          <div className="mt-5 space-y-4">
+            <div className="rounded-xl border border-hairline bg-obsidian p-4 sm:p-5">
+              <div className="mb-3 flex items-center justify-between text-[10.5px] text-muted">
+                <span>CLICK ANY ARCHITECTURAL LAYER TO INSPECT PROTOCOLS &amp; LATENCY BUDGETS</span>
+                <span className="text-mastery font-semibold">4 ACTIVE TIERS</span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {(
+                  [
+                    {
+                      key: 'client',
+                      tier: '01 // Client Layer',
+                      badge: 'SSR / ISR',
+                      color: 'text-brand',
+                      badgeBg: 'bg-brand/15 text-brand',
+                      title: 'Next.js 16 (App Router)',
+                      desc: 'TypeScript, Tailwind CSS, Role-Aware Views, Cmd+K Semantic Palette.',
+                    },
+                    {
+                      key: 'backend',
+                      tier: '02 // API Gateway & Core Backend',
+                      badge: 'Java 21',
+                      color: 'text-mastery',
+                      badgeBg: 'bg-mastery/15 text-mastery',
+                      title: 'Spring Boot 4',
+                      desc: 'Virtual Threads, Spring Security RBAC (Public DTO vs Owner OIDC), GitHub Sync.',
+                    },
+                    {
+                      key: 'ml',
+                      tier: '03 // ML Inference Service',
+                      badge: '<25ms ONNX',
+                      color: 'text-progress',
+                      badgeBg: 'bg-progress/15 text-progress',
+                      title: 'Python FastAPI + all-MiniLM-L6-v2',
+                      desc: 'ONNX Runtime embeddings guarded by Resilience4j Circuit Breaker.',
+                    },
+                    {
+                      key: 'data',
+                      tier: '04 // Data & Vector Layer',
+                      badge: 'HNSW + Redis',
+                      color: 'text-brand',
+                      badgeBg: 'bg-brand/15 text-brand',
+                      title: 'PostgreSQL 16 + pgvector + Redis 7',
+                      desc: '384-dim HNSW cosine index alongside transactional SQL & TTL cache.',
+                    },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setSelectedNode(item.key)}
+                    className={`rounded-xl border bg-surface p-4 text-left transition hover:border-brand ${
+                      selectedNode === item.key ? 'border-brand' : 'border-hairline'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className={`text-[10px] font-semibold uppercase ${item.color}`}>{item.tier}</span>
+                      <span className={`rounded px-2 py-0.5 text-[10px] ${item.badgeBg}`}>{item.badge}</span>
+                    </div>
+                    <div className="mt-1.5 font-display text-sm font-bold text-ink">{item.title}</div>
+                    <p className="mt-1 text-xs text-muted">{item.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-hairline bg-obsidian p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-display text-sm font-bold text-ink">{spec.title}</h4>
+                <span className="rounded-md border border-brand/30 bg-brand/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-brand">
+                  {spec.badge}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-mastery tabular-nums">
+                <span>Interface: {spec.endpoint}</span>
+                <span>•</span>
+                <span>SLA / Budget: {spec.latency}</span>
+              </div>
+              <p className="mt-2.5 text-xs leading-relaxed text-muted">{spec.summary}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted">End-to-End Request &amp; RBAC Vector Indexing Topology</span>
+              <button
+                type="button"
+                onClick={() => copyToClipboard(ASCII_BLUEPRINT_FULL, 'ASCII System Architecture diagram copied')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand/50 hover:text-brand"
+              >
+                <Copy className="h-3.5 w-3.5 text-brand" />
+                Copy ASCII Diagram
+              </button>
+            </div>
+            <pre className="overflow-x-auto rounded-xl border border-hairline bg-obsidian p-4 font-mono text-xs leading-relaxed text-ink">
+              {ASCII_BLUEPRINT_FULL}
+            </pre>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================================
+   3. GLOBAL CMD+K SEMANTIC SEARCH PALETTE
+   ========================================================================= */
+function CommandModal() {
+  const {
+    commandOpen,
+    setCommandOpen,
+    isOwner,
+    dsaEntries,
+    books,
+    setBriefOpen,
+    setArchModal,
+    setResumeOpen,
+    navigateToTarget,
+  } = useHub();
+  const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (commandOpen) {
+      setQuery('');
+      setTimeout(() => inputRef.current?.focus(), 40);
+    }
+  }, [commandOpen]);
+
+  if (!commandOpen) return null;
+
+  const matches = query.trim() ? buildSemanticMatches(query, dsaEntries, books, isOwner) : [];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 px-4 pt-16 sm:pt-24 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setCommandOpen(false);
+      }}
+    >
+      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+        <div className="flex items-center gap-3 border-b border-hairline px-4 py-3.5">
+          <Sparkles className="h-4 w-4 shrink-0 text-brand" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search natural language concepts, DSA overviews, books, or TCS experience..."
+            className="w-full bg-transparent text-sm text-ink placeholder-muted focus:outline-none"
+          />
+          <span
+            className={`hidden sm:inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold ${
+              isOwner
+                ? 'border-mastery/35 bg-mastery/15 text-mastery'
+                : 'border-brand/30 bg-brand/10 text-brand'
+            }`}
+          >
+            {isOwner ? 'FULL PRIVATE VAULT' : 'PUBLIC OVERVIEW'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setCommandOpen(false)}
+            className="rounded-md border border-hairline bg-obsidian px-1.5 py-0.5 font-mono text-[10px] text-muted hover:text-ink"
+          >
+            ESC
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-hairline bg-obsidian/60 px-4 py-2 text-[11px]">
+          <span className="shrink-0 text-muted">Try:</span>
+          {['overlapping intervals', 'jenkins docker ci/cd', 'distributed storage lsm', 'nlp transformer embeddings'].map(
+            (chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => setQuery(chip)}
+                className="shrink-0 rounded-md border border-hairline bg-surface px-2 py-0.5 text-muted hover:border-brand/50 hover:text-ink"
+              >
+                {chip}
+              </button>
+            )
+          )}
+        </div>
+
+        <div className="max-h-[60vh] space-y-1 overflow-y-auto p-2">
+          {!query.trim() ? (
+            <>
+              <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-muted">
+                Quick Navigation &amp; Actions
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCommandOpen(false);
+                  setBriefOpen(true);
+                }}
+                className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-obsidian"
+              >
+                <div className="flex items-center gap-3">
+                  <Zap className="h-4 w-4 text-brand" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">30-Second Recruiter Brief</div>
+                    <div className="text-[11px] text-muted">Executive snapshot • TCS Impact &amp; Awards</div>
+                  </div>
+                </div>
+                <span className="text-[10px] text-brand">Drawer</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCommandOpen(false);
+                  setArchModal('topology');
+                }}
+                className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-obsidian"
+              >
+                <div className="flex items-center gap-3">
+                  <Cpu className="h-4 w-4 text-brand" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">View System Architecture (4-Tier + ASCII)</div>
+                    <div className="text-[11px] text-muted">Spring Boot 4 • FastAPI ONNX • pgvector • Redis</div>
+                  </div>
+                </div>
+                <span className="text-[10px] text-brand">Modal</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCommandOpen(false);
+                  setResumeOpen(true);
+                }}
+                className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-obsidian"
+              >
+                <div className="flex items-center gap-3">
+                  <FileText className="h-4 w-4 text-mastery" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">Resume / CV — Hrishikesh Bharti</div>
+                    <div className="text-[11px] text-muted">TCS (2+ Yrs) • Team of the Year Awards • LPU</div>
+                  </div>
+                </div>
+                <span className="text-[10px] text-mastery">Print PDF</span>
+              </button>
+              {dsaEntries.slice(0, 3).map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => {
+                    setCommandOpen(false);
+                    navigateToTarget('dsa', d.id);
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition hover:bg-obsidian"
+                >
+                  <div>
+                    <div className="text-xs font-medium text-ink">{d.title}</div>
+                    <div className="text-[10px] text-muted">
+                      {d.topic} • {d.timeComplexity}
+                    </div>
+                  </div>
+                  <span className="rounded bg-brand/15 px-2 py-0.5 text-[10px] text-brand">
+                    {isOwner ? 'DSA Code' : 'DSA Overview'}
+                  </span>
+                </button>
+              ))}
+            </>
+          ) : matches.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted">
+              No semantic matches found for &ldquo;<span className="text-ink">{query}</span>&rdquo;.
+            </div>
+          ) : (
+            matches.map((r) => (
+              <button
+                key={`${r.type}-${r.id}`}
+                type="button"
+                onClick={() => {
+                  setCommandOpen(false);
+                  navigateToTarget(r.type, r.id);
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-obsidian"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                        r.type === 'book'
+                          ? 'bg-progress/15 text-progress'
+                          : r.type === 'resume'
+                          ? 'bg-mastery/15 text-mastery'
+                          : 'bg-brand/15 text-brand'
+                      }`}
+                    >
+                      {r.badge}
+                    </span>
+                    <span className="truncate text-xs font-semibold text-ink">{r.title}</span>
+                  </div>
+                  <div className="mt-1 truncate text-[11px] text-muted">{r.snippet}</div>
+                </div>
+                <span className="shrink-0 rounded-md border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10.5px] font-semibold text-mastery tabular-nums">
+                  {r.score.toFixed(2)} cosine
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-hairline bg-obsidian px-4 py-2 text-[11px] text-muted">
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-mastery" />
+            <span>
+              Model: <code className="font-mono text-ink">all-MiniLM-L6-v2</code> (384-dim ONNX)
+            </span>
+          </div>
+          <span>{isOwner ? 'Full Owner Access • Click to open' : 'Public Overview Results Only'}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================================
+   4. BOOK DETAIL MODAL (ROLE-AWARE)
+   ========================================================================= */
+function BookDetailModal() {
+  const { activeBookId, setActiveBookId, books, dsaEntries, isOwner, navigateToTarget } = useHub();
+  if (!activeBookId) return null;
+
+  const book = books.find((b) => b.id === activeBookId);
+  if (!book) return null;
+
+  const pct = Math.round((book.currentPage / book.totalPages) * 100);
+  const linkedDsa = book.linkedDsaIds
+    .map((id) => dsaEntries.find((d) => d.id === id))
+    .filter((d): d is NonNullable<typeof d> => Boolean(d));
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setActiveBookId(null);
+      }}
+    >
+      <div className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-hairline bg-surface p-6 shadow-modal animate-view">
+        <div className="space-y-5">
+          <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-[11px] text-brand">
+                  {book.category}
+                </span>
+                <span className="text-xs text-muted tabular-nums">
+                  {book.currentPage}/{book.totalPages} pages ({pct}%)
+                </span>
+              </div>
+              <h2 className="mt-2 font-display text-xl font-bold text-ink">{book.title}</h2>
+              <p className="text-xs text-muted">by {book.author}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveBookId(null)}
+              className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted hover:text-ink"
+              aria-label="Close book modal"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-hairline bg-obsidian p-4">
+            <div className="text-[10.5px] uppercase tracking-wider text-brand">Core Public Takeaway</div>
+            <p className="mt-1 text-sm text-ink">{book.publicTakeaway}</p>
+          </div>
+
+          <blockquote className="rounded-xl border-l-2 border-brand bg-obsidian p-4 text-xs italic leading-relaxed text-ink">
+            {book.quote}
+          </blockquote>
+
+          {isOwner ? (
+            <>
+              <div className="space-y-3">
+                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
+                  Structured Chapter Takeaways (Owner Full Content)
+                </h3>
+                {book.chapters.map((ch) => (
+                  <div key={ch.title} className="rounded-xl border border-hairline bg-obsidian p-4">
+                    <div className="font-display text-sm font-bold text-ink">{ch.title}</div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-muted">{ch.summary}</p>
+                  </div>
+                ))}
+              </div>
+
+              {linkedDsa.length > 0 && (
+                <div className="border-t border-hairline pt-4">
+                  <div className="flex items-center gap-1.5 text-[11px] text-mastery">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Linked DSA &amp; Tech Vault Entries (pgvector Cosine Match)</span>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {linkedDsa.map((dsa) => (
+                      <button
+                        key={dsa.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveBookId(null);
+                          navigateToTarget('dsa', dsa.id);
+                        }}
+                        className="flex items-center justify-between rounded-xl border border-hairline bg-obsidian p-3 text-left transition hover:border-brand"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-ink">{dsa.title}</div>
+                          <div className="text-[10px] text-muted">
+                            {dsa.topic} • {dsa.timeComplexity}
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-brand" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-amber-500/35 bg-obsidian p-4 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                <div>
+                  <div className="text-xs font-bold text-ink">Chapter-by-Chapter Personal Notes Locked</div>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    Full personal reflections, chapter highlights ({book.chapters.length} entries), and linked DSA code
+                    vaults are private to Owner Mode.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/login"
+                onClick={() => setActiveBookId(null)}
+                className="shrink-0 rounded-lg bg-brand px-3.5 py-2 text-center text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white"
+              >
+                Owner Login
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================================
+   5. + LOG ENTRY OWNER MODAL
+   ========================================================================= */
+function AdminLogModal() {
+  const router = useRouter();
+  const {
+    adminModal,
+    setAdminModal,
+    isOwner,
+    books,
+    habits,
+    addDsaEntry,
+    addBookTakeaway,
+    logHabitSession,
+    setActiveBookId,
+    showToast,
+  } = useHub();
+
+  const [projTitle, setProjTitle] = useState('');
+  const [projCategory, setProjCategory] = useState('BACKEND SYSTEM');
+  const [projTimeframe, setProjTimeframe] = useState('2026');
+  const [projSummary, setProjSummary] = useState('');
+  const [projStack, setProjStack] = useState('Java 21, Spring Boot 4, PostgreSQL');
+  const [projRepo, setProjRepo] = useState('');
+  const [projSaving, setProjSaving] = useState(false);
+  const [projError, setProjError] = useState<string | null>(null);
+
+  const [dsaTitle, setDsaTitle] = useState('');
+  const [dsaTopic, setDsaTopic] = useState('Dynamic Programming');
+  const [dsaDiff, setDsaDiff] = useState<'Easy' | 'Medium' | 'Hard'>('Medium');
+  const [dsaTime, setDsaTime] = useState('O(E log V)');
+  const [dsaSpace, setDsaSpace] = useState('O(V + E)');
+  const [dsaApproach, setDsaApproach] = useState('');
+  const [dsaJava, setDsaJava] = useState(
+    `public int solve(int[][] edges, int n) {\n    PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[1]));\n    return 0;\n}`
+  );
+
+  const [bookId, setBookId] = useState(books[0]?.id ?? 'ddia');
+  const [bookChapter, setBookChapter] = useState('');
+  const [bookSummary, setBookSummary] = useState('');
+
+  const [habitId, setHabitId] = useState(habits[0]?.id ?? 'habit-dsa');
+  const [habitMins, setHabitMins] = useState(30);
+  const [habitNote, setHabitNote] = useState('');
+
+  if (!adminModal || !isOwner) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setAdminModal(null);
+      }}
+    >
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+        <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-mastery/20 text-mastery">
+              <ShieldCheck className="h-3.5 w-3.5" />
+            </span>
+            <h3 className="font-display text-sm font-bold text-ink">Owner Workspace • Log New Entry</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAdminModal(null)}
+            className="rounded-lg p-1 text-muted hover:bg-obsidian hover:text-ink"
+            aria-label="Close log entry modal"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5 border-b border-hairline bg-obsidian p-1.5">
+          {(
+            [
+              ['project', '+ Project'],
+              ['dsa', '+ DSA Note'],
+              ['book', '+ Book'],
+              ['habit', '+ Habit'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setAdminModal(key)}
+              className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                adminModal === key ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {adminModal === 'project' && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!projTitle.trim() || !projSummary.trim()) return;
+              setProjError(null);
+              setProjSaving(true);
+              try {
+                const res = await fetch('/api/owner/projects', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    slug: '',
+                    title: projTitle.trim(),
+                    tagline: '',
+                    category: projCategory.trim() || 'ENGINEERING PROJECT',
+                    statusLabel: 'ACTIVE',
+                    timeframe: projTimeframe.trim(),
+                    metricBadge: '',
+                    summary: projSummary.trim(),
+                    problem: '',
+                    architecture: '',
+                    outcomes: [],
+                    techStack: projStack
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                    previewType: 'showcase',
+                    previewSnippet: null,
+                    repoUrl: projRepo.trim() || null,
+                    demoUrl: null,
+                    featured: false,
+                    sortOrder: 50,
+                    published: true,
+                  }),
+                });
+                if (!res.ok) {
+                  setProjError(`Failed to save project (${res.status})`);
+                  return;
+                }
+                const saved = await res.json();
+                setProjTitle('');
+                setProjSummary('');
+                setProjRepo('');
+                setAdminModal(null);
+                showToast(`Created "${saved.title}" in PostgreSQL`);
+                router.push('/projects');
+                router.refresh();
+              } catch {
+                setProjError('Network error while saving project.');
+              } finally {
+                setProjSaving(false);
+              }
+            }}
+            className="space-y-3.5 p-5"
+          >
+            {projError && (
+              <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+                {projError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Project Title *</label>
+                <input
+                  required
+                  type="text"
+                  value={projTitle}
+                  onChange={(e) => setProjTitle(e.target.value)}
+                  placeholder="e.g., Distributed Rate Limiter"
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
+                <input
+                  type="text"
+                  value={projCategory}
+                  onChange={(e) => setProjCategory(e.target.value)}
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Tech Stack (comma-separated)</label>
+                <input
+                  type="text"
+                  value={projStack}
+                  onChange={(e) => setProjStack(e.target.value)}
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Timeframe</label>
+                <input
+                  type="text"
+                  value={projTimeframe}
+                  onChange={(e) => setProjTimeframe(e.target.value)}
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Summary *</label>
+              <textarea
+                required
+                rows={3}
+                value={projSummary}
+                onChange={(e) => setProjSummary(e.target.value)}
+                placeholder="Describe what the project solves, its architecture, and impact..."
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">GitHub URL (optional)</label>
+              <input
+                type="text"
+                value={projRepo}
+                onChange={(e) => setProjRepo(e.target.value)}
+                placeholder="https://github.com/hkbharti/..."
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <Link
+                href="/projects"
+                onClick={() => setAdminModal(null)}
+                className="text-xs font-medium text-brand hover:underline"
+              >
+                Open full project editor →
+              </Link>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAdminModal(null)}
+                  className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={projSaving}
+                  className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60"
+                >
+                  {projSaving ? 'Saving...' : 'Save to PostgreSQL'}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {adminModal === 'dsa' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!dsaTitle.trim() || !dsaApproach.trim()) return;
+              addDsaEntry({
+                id: 'dsa-' + Date.now(),
+                title: dsaTitle.trim(),
+                platform: 'Custom Vault Entry',
+                difficulty: dsaDiff,
+                topic: dsaTopic,
+                timeComplexity: dsaTime.trim() || 'O(N)',
+                spaceComplexity: dsaSpace.trim() || 'O(1)',
+                publicSummary: dsaApproach.length > 110 ? dsaApproach.slice(0, 107) + '...' : dsaApproach,
+                keywords: dsaTitle.toLowerCase().split(/\W+/).concat(dsaTopic.toLowerCase()),
+                approach: dsaApproach.trim(),
+                edgeCases: 'Validate boundary inputs and integer overflow constraints.',
+                javaCode: dsaJava,
+                pythonCode: `# Python 3 implementation for ${dsaTitle.trim()}\ndef solve(data):\n    pass`,
+                semanticLinks: [
+                  { targetType: 'dsa', targetId: 'merge-intervals', title: 'Merge Overlapping Intervals', score: '0.85' },
+                  { targetType: 'book', targetId: 'ddia', title: 'DDIA Ch. 3: Storage & Retrieval', score: '0.82' },
+                ],
+              });
+              setDsaTitle('');
+              setDsaApproach('');
+              setAdminModal(null);
+            }}
+            className="space-y-3.5 p-5"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Problem / Topic Title *</label>
+                <input
+                  required
+                  type="text"
+                  value={dsaTitle}
+                  onChange={(e) => setDsaTitle(e.target.value)}
+                  placeholder="e.g., Dijkstra Shortest Path"
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Domain / Pattern</label>
+                <select
+                  value={dsaTopic}
+                  onChange={(e) => setDsaTopic(e.target.value)}
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                >
+                  {[
+                    'Dynamic Programming',
+                    'Graphs',
+                    'Trees',
+                    'Sliding Window',
+                    'Binary Search',
+                    'DBMS & SQL',
+                    'NLP & ML',
+                    'Java Concurrency',
+                  ].map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Difficulty</label>
+                <select
+                  value={dsaDiff}
+                  onChange={(e) => setDsaDiff(e.target.value as 'Easy' | 'Medium' | 'Hard')}
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                >
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Time Big-O</label>
+                <input
+                  type="text"
+                  value={dsaTime}
+                  onChange={(e) => setDsaTime(e.target.value)}
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Space Big-O</label>
+                <input
+                  type="text"
+                  value={dsaSpace}
+                  onChange={(e) => setDsaSpace(e.target.value)}
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Structured Intuition &amp; Notes *</label>
+              <textarea
+                required
+                rows={2}
+                value={dsaApproach}
+                onChange={(e) => setDsaApproach(e.target.value)}
+                placeholder="Describe the invariant, complexity trade-offs, and key steps..."
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Java 21 Implementation</label>
+              <textarea
+                rows={3}
+                value={dsaJava}
+                onChange={(e) => setDsaJava(e.target.value)}
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAdminModal(null)}
+                className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white"
+              >
+                <Cpu className="h-3.5 w-3.5" />
+                Save &amp; Embed Vector
+              </button>
+            </div>
+          </form>
+        )}
+
+        {adminModal === 'book' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!bookChapter.trim() || !bookSummary.trim()) return;
+              addBookTakeaway(bookId, bookChapter.trim(), bookSummary.trim());
+              setBookChapter('');
+              setBookSummary('');
+              setAdminModal(null);
+              setActiveBookId(bookId);
+            }}
+            className="space-y-3.5 p-5"
+          >
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Select Book</label>
+              <select
+                value={bookId}
+                onChange={(e) => setBookId(e.target.value)}
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              >
+                {books.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Chapter / Section Heading *</label>
+              <input
+                required
+                type="text"
+                value={bookChapter}
+                onChange={(e) => setBookChapter(e.target.value)}
+                placeholder="e.g., Ch. 9 — Linearizability & Raft Consensus"
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Key Takeaway Summary *</label>
+              <textarea
+                required
+                rows={3}
+                value={bookSummary}
+                onChange={(e) => setBookSummary(e.target.value)}
+                placeholder="Summarize architectural insights to embed into pgvector..."
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAdminModal(null)}
+                className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-progress px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90"
+              >
+                Save Takeaway
+              </button>
+            </div>
+          </form>
+        )}
+
+        {adminModal === 'habit' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              logHabitSession(habitId, habitMins, habitNote.trim() || undefined);
+              setHabitNote('');
+              setAdminModal(null);
+            }}
+            className="space-y-3.5 p-5"
+          >
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Habit / Activity Track</label>
+              <select
+                value={habitId}
+                onChange={(e) => setHabitId(e.target.value)}
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              >
+                {habits.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Duration (Minutes)</label>
+              <input
+                type="number"
+                min={10}
+                max={240}
+                value={habitMins}
+                onChange={(e) => setHabitMins(parseInt(e.target.value, 10) || 30)}
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Session Note</label>
+              <input
+                type="text"
+                value={habitNote}
+                onChange={(e) => setHabitNote(e.target.value)}
+                placeholder="e.g., Completed 2 DP problems + reviewed SQL execution plans"
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAdminModal(null)}
+                className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-mastery px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90"
+              >
+                Log Session &amp; Bump Streak
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================================
+   6. PRINT-READY RESUME / CV MODAL
+   ========================================================================= */
+function ResumeModal() {
+  const { resumeOpen, setResumeOpen, copyToClipboard } = useHub();
+  const printableRef = useRef<HTMLDivElement>(null);
+
+  if (!resumeOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setResumeOpen(false);
+      }}
+    >
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-hairline bg-surface p-6 shadow-modal animate-view">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
+          <div>
+            <h3 className="font-display text-base font-bold text-ink">Hrishikesh Bharti — Formatted Curriculum Vitae</h3>
+            <p className="text-xs text-muted">Print-ready A4 layout • Save as PDF or copy plain text</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/hrishikesh-bharti-resume.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink hover:border-mastery/50"
+            >
+              <Download className="h-3.5 w-3.5 text-mastery" />
+              PDF File
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                if (printableRef.current) {
+                  copyToClipboard(printableRef.current.innerText, 'Full Resume text copied to clipboard');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink hover:border-brand/50"
+            >
+              <Copy className="h-3.5 w-3.5 text-brand" />
+              Copy Text
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Print / Save PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => setResumeOpen(false)}
+              className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+              aria-label="Close resume modal"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div
+          id="resume-printable"
+          ref={printableRef}
+          className="mt-4 space-y-4 rounded-xl border border-hairline bg-obsidian p-6 text-xs leading-relaxed text-muted"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-hairline pb-3">
+            <div>
+              <h2 className="font-display text-xl font-extrabold text-ink">HRISHIKESH BHARTI</h2>
+              <div className="text-xs font-semibold text-brand">SOFTWARE DEVELOPER</div>
+            </div>
+            <div className="space-y-0.5 text-[11px] sm:text-right">
+              <div>+91-7209739906 | hrishikesh.bharti.dev@gmail.com</div>
+              <div>linkedin.com/in/rishikesh-bharti | github.com/hkbharti</div>
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Summary</div>
+            <p className="mt-1">
+              Java Software Engineer with 2+ years at Tata Consultancy Services, focused on backend development with Java
+              and Spring Boot. I write clean, scalable Java code, work confidently with SQL and Linux, and handle DevOps
+              automation and CI/CD pipelines using Jenkins and Docker for reliable releases. I also bring a working
+              knowledge of AI and ML to build smarter, future-ready solutions.
+            </p>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Technical Skills</div>
+            <div className="mt-1 space-y-0.5">
+              <div>
+                <strong className="text-ink">Languages:</strong> Java (Primary), SQL, Python, Bash
+              </div>
+              <div>
+                <strong className="text-ink">Frameworks:</strong> Spring Boot, JUnit, REST API Development
+              </div>
+              <div>
+                <strong className="text-ink">Developer Tools:</strong> Git, Jenkins, Docker, Linux, CI/CD Pipelines
+              </div>
+              <div>
+                <strong className="text-ink">Databases:</strong> MySQL, Oracle DB, DBMS Concepts
+              </div>
+              <div>
+                <strong className="text-ink">AI/ML Concepts:</strong> Gen AI, LLM, NLP, ML Models
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Experience</div>
+            <div className="mt-2 space-y-3">
+              <div>
+                <div className="flex flex-wrap justify-between font-semibold text-ink">
+                  <span>Associate Software Engineer — Tata Consultancy Services</span>
+                  <span className="text-[11px] text-muted">Aug 2024 – Present | Gurugram, India</span>
+                </div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  <li>Optimized Java services for performance and scalability, reaching 99% reliability in production.</li>
+                  <li>Developed archival features for a client-side application, improving long-term data retention.</li>
+                  <li>Built and integrated automation jobs in Jenkins to run tests and verify bug fixes automatically.</li>
+                  <li>Automated deployment workflows with Bash scripting, cutting manual effort by 40%.</li>
+                  <li>Accelerated release cycles by 30% through streamlined CI/CD practices.</li>
+                  <li>Maintained zero-downtime CI/CD pipelines using Jenkins and Docker.</li>
+                  <li>Partnered with QA and DevOps teams to keep production deployments stable and predictable.</li>
+                  <li>Monitored automation logs and reporting to catch and resolve issues early.</li>
+                  <li>Recognized with &ldquo;Team of the Year - QA&rdquo; and &ldquo;Delivery Team of the Year&rdquo; awards.</li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap justify-between font-semibold text-ink">
+                  <span>Software Development Intern — MetaBrix Labs</span>
+                  <span className="text-[11px] text-muted">Nov 2023 – Mar 2024 | Hyderabad, India</span>
+                </div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  <li>Built full-stack web testing solutions from scratch, cutting environment setup time by 40%.</li>
+                  <li>Expanded automated test coverage to catch more issues before release.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 border-t border-hairline pt-3 sm:grid-cols-2">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Education</div>
+              <div className="mt-1 font-semibold text-ink">Lovely Professional University (2020–2024)</div>
+              <div>B.Tech — Computer Science • GPA: 7.89/10 • Jalandhar, India</div>
+              <div>Coursework: Machine Learning, Artificial Intelligence, DBMS</div>
+            </div>
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Projects &amp; Certifications</div>
+              <div className="mt-1">
+                <strong className="text-ink">CPU Scheduling Algorithms Visualizer:</strong> Java, OOP, Algorithm Design
+                (Mar 2023 – Jun 2023)
+              </div>
+              <div>
+                <strong className="text-ink">Certifications:</strong> DSA (Self-Paced), NLP, DBMS •{' '}
+                <strong className="text-ink">Languages:</strong> English, Hindi
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================================
+   7. TOAST NOTIFICATION STACK
+   ========================================================================= */
+function ToastStack() {
+  const { toasts } = useHub();
+  if (toasts.length === 0) return null;
+
+  return (
+    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2" role="status" aria-live="polite">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="flex items-center gap-2 rounded-xl border border-brand/40 bg-surface px-4 py-2.5 text-xs font-medium text-ink shadow-modal animate-view"
+        >
+          <span className="h-2 w-2 rounded-full bg-mastery" />
+          <span>{t.message}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
