@@ -37,7 +37,7 @@ export default async function Login({
           <div className="rounded-xl border border-hairline bg-obsidian p-3.5 text-xs leading-relaxed text-muted">
             Sign in with your configured owner account to unlock{' '}
             <strong className="text-mastery">ROLE_ADMIN (Owner Mode)</strong>: full Java/Python DSA workbench,
-            chapter-by-chapter book notes, habit logging, and Owner Studio.
+            chapter-by-chapter book notes, habit logging, and project publishing.
           </div>
 
           {query.denied && (
