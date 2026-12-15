@@ -9,9 +9,11 @@ TheLifeLibrary follows an **immutable artifact release pipeline**:
 
 ---
 
-## Option 1: Jenkins → GHCR → Render (Recommended Release Flow)
+## Option 1: Jenkins (or GitHub Actions) → GHCR → Render (Recommended Release Flow)
 
-### 1. Create GitHub Container Registry (GHCR) Token
+> **Zero-setup GHCR publishing:** `.github/workflows/release.yml` automatically builds, runs `scripts/smoke-test-containers.sh`, and pushes `ghcr.io/hkbharti/thelifelibrary-api:latest` and `ghcr.io/hkbharti/thelifelibrary-web:latest` on every push to `main` using the built-in `GITHUB_TOKEN`. You can also add `RENDER_API_DEPLOY_HOOK` and `RENDER_WEB_DEPLOY_HOOK` in GitHub Repo Secrets, or run the identical pipeline from your own **Jenkins** server via `Jenkinsfile`.
+
+### 1. Create GitHub Container Registry (GHCR) Token (for Jenkins)
 1. Go to GitHub → **Settings → Developer settings → Personal access tokens (Classic)** → Generate token with `write:packages` and `read:packages`.
 2. In **Jenkins → Manage Jenkins → Credentials**, add:
    - **`ghcr-credentials`** (*Username with password*): username `hkbharti`, password `<your-github-pat>`.

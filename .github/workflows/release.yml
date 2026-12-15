@@ -1,0 +1,75 @@
+name: Release Docker Images (GHCR + Render)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release:
+    name: Build, Smoke-Test & Publish to GHCR
+    runs-on: ubuntu-latest
+    env:
+      API_REPO: ghcr.io/hkbharti/thelifelibrary-api
+      WEB_REPO: ghcr.io/hkbharti/thelifelibrary-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute short SHA tag
+        id: meta
+        run: echo "sha=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API and Web Docker images
+        run: |
+          docker build -t "${API_REPO}:${{ steps.meta.outputs.sha }}" -t "${API_REPO}:latest" ./api
+          docker build -t "${WEB_REPO}:${{ steps.meta.outputs.sha }}" -t "${WEB_REPO}:latest" ./web
+
+      - name: Run ephemeral 3-container smoke test
+        env:
+          SMOKE_PROJECT: smoke-${{ github.run_id }}
+          API_IMAGE: ghcr.io/hkbharti/thelifelibrary-api:${{ steps.meta.outputs.sha }}
+          WEB_IMAGE: ghcr.io/hkbharti/thelifelibrary-web:${{ steps.meta.outputs.sha }}
+        run: |
+          chmod +x scripts/smoke-test-containers.sh
+          ./scripts/smoke-test-containers.sh
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push verified images to GHCR
+        run: |
+          docker push "${API_REPO}:${{ steps.meta.outputs.sha }}"
+          docker push "${API_REPO}:latest"
+          docker push "${WEB_REPO}:${{ steps.meta.outputs.sha }}"
+          docker push "${WEB_REPO}:latest"
+
+      - name: Trigger Render Deploy Hooks (if configured)
+        env:
+          RENDER_API_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          RENDER_WEB_HOOK: ${{ secrets.RENDER_WEB_DEPLOY_HOOK }}
+        run: |
+          if [ -n "${RENDER_API_HOOK}" ]; then
+            echo "==> Triggering Render API deploy"
+            curl -fsS -X POST "${RENDER_API_HOOK}"
+            echo ""
+          else
+            echo "RENDER_API_DEPLOY_HOOK secret not set; skipping API hook."
+          fi
+          if [ -n "${RENDER_WEB_HOOK}" ]; then
+            echo "==> Triggering Render Web deploy"
+            curl -fsS -X POST "${RENDER_WEB_HOOK}"
+            echo ""
+          else
+            echo "RENDER_WEB_DEPLOY_HOOK secret not set; skipping Web hook."
+          fi
