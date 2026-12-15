@@ -107,5 +107,31 @@ class SearchTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> hits = (List<Map<String, Object>>) publicJava.get("hits");
         assertThat(hits).isNotEmpty();
+
+        // Benchmark: Real multi-word natural queries using PostgreSQL ts_rank + keyword blending
+        Map<String, String> benchmarkQueries = Map.of(
+            "cpu scheduling round robin", "cpu-scheduling-visualizer",
+            "lsm tree storage", "ddia",
+            "immutability thread safe", "effective-java",
+            "virtual memory scheduling", "ostep",
+            "bi-encoder embeddings", "nlp-transformers",
+            "spring boot keycloak", "thelifelibrary"
+        );
+        int top3Hits = 0;
+        for (var entry : benchmarkQueries.entrySet()) {
+            Map<String, Object> res = client.get()
+                .uri("/api/public/search?q={q}", entry.getKey())
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+            assertThat(res).isNotNull();
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> resHits = (List<Map<String, Object>>) res.get("hits");
+            boolean inTop3 = resHits.stream()
+                .limit(3)
+                .anyMatch(h -> entry.getValue().equals(h.get("id"))
+                    || String.valueOf(h.get("id")).contains(entry.getValue()));
+            if (inTop3) top3Hits++;
+        }
+        assertThat(top3Hits).as("Top-3 precision across real engineering queries").isGreaterThanOrEqualTo(5);
     }
 }

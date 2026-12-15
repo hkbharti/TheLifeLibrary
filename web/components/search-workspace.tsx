@@ -14,7 +14,7 @@ const FILTER_TABS = [
   { key: 'habit', label: 'Habits' },
 ] as const;
 
-const SUGGESTIONS = ['java', 'spring boot', 'distributed', 'cpu', 'dsa', 'ddia'];
+const SUGGESTIONS = ['cpu scheduling round robin', 'lsm tree storage', 'java spring boot', 'immutability thread safe', 'bi-encoder embeddings'];
 
 function HitIcon({ type }: { type: SearchHit['type'] }) {
   if (type === 'project') return <FolderKanban className="h-4 w-4 text-brand" />;
@@ -26,19 +26,28 @@ function HitIcon({ type }: { type: SearchHit['type'] }) {
 export default function SearchWorkspace({
   initialResult,
   initialType,
+  initialTopic = '',
+  initialTag = '',
+  initialStatus = 'all',
 }: {
   initialResult: SearchResponse;
   initialType: string;
+  initialTopic?: string;
+  initialTag?: string;
+  initialStatus?: string;
 }) {
   const { isOwner } = useHub();
   const [query, setQuery] = useState(initialResult.query);
   const [type, setType] = useState(initialType || 'all');
+  const [topic, setTopic] = useState(initialTopic);
+  const [tag, setTag] = useState(initialTag);
+  const [status, setStatus] = useState(initialStatus || 'all');
   const [result, setResult] = useState<SearchResponse>(initialResult);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (!trimmed) {
+    if (!trimmed && !topic.trim() && !tag.trim()) {
       setResult({ query: '', scope: isOwner ? 'owner' : 'public', total: 0, hits: [] });
       setLoading(false);
       return;
@@ -49,6 +58,9 @@ export default function SearchWorkspace({
       setLoading(true);
       try {
         const params = new URLSearchParams({ q: trimmed, type });
+        if (topic.trim()) params.set('topic', topic.trim());
+        if (tag.trim()) params.set('tag', tag.trim());
+        if (isOwner && status !== 'all') params.set('status', status);
         const res = await fetch(`/api/search?${params}`, { signal: controller.signal });
         if (res.ok) {
           setResult((await res.json()) as SearchResponse);
@@ -64,7 +76,7 @@ export default function SearchWorkspace({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, type, isOwner]);
+  }, [query, type, topic, tag, status, isOwner]);
 
   return (
     <section className="animate-view space-y-5">
@@ -124,6 +136,38 @@ export default function SearchWorkspace({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <input
+            type="text"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder="Filter by topic / category (e.g., Distributed Systems)"
+            className="rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink placeholder-muted focus:border-brand focus:outline-none"
+          />
+          <input
+            type="text"
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            placeholder="Filter by tag / stack (e.g., java, graphs)"
+            className="rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink placeholder-muted focus:border-brand focus:outline-none"
+          />
+          {isOwner ? (
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              className="rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+            >
+              <option value="all">Status: All (Published + Drafts)</option>
+              <option value="published">Status: Published Only</option>
+              <option value="draft">Status: Drafts Only</option>
+            </select>
+          ) : (
+            <div className="flex items-center rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-[11px] text-muted">
+              Ranking: PostgreSQL <code className="mx-1 font-mono text-brand">ts_rank</code> + title boost
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           <span className="text-muted">Quick queries:</span>
           {SUGGESTIONS.map((s) => (
@@ -139,7 +183,7 @@ export default function SearchWorkspace({
         </div>
       </header>
 
-      {!query.trim() ? (
+      {!query.trim() && !topic.trim() && !tag.trim() ? (
         <div className="rounded-2xl border border-hairline bg-surface p-10 text-center">
           <p className="text-sm font-semibold text-ink">Start typing to search PostgreSQL live</p>
           <p className="mt-1 text-xs text-muted">
@@ -183,6 +227,11 @@ export default function SearchWorkspace({
                       {!hit.published && (
                         <span className="rounded border border-progress/35 bg-progress/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-progress">
                           DRAFT
+                        </span>
+                      )}
+                      {hit.matchReason && (
+                        <span className="rounded border border-hairline bg-obsidian px-1.5 py-0.5 font-mono text-[9.5px] text-muted">
+                          {hit.matchReason} • {hit.score}
                         </span>
                       )}
                     </div>

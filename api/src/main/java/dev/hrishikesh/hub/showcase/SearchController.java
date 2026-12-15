@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class SearchController {
     private static final Set<String> VALID_TYPES = Set.of("all", "project", "note", "book", "habit");
+    private static final Set<String> VALID_STATUS = Set.of("all", "published", "draft");
 
     private final JdbcClient jdbc;
 
@@ -28,7 +29,8 @@ public class SearchController {
         String snippet,
         String href,
         boolean published,
-        int score
+        int score,
+        String matchReason
     ) {}
 
     public record SearchResponse(
@@ -38,105 +40,207 @@ public class SearchController {
         List<SearchHit> hits
     ) {}
 
-    private record ProjectHitRow(String slug, String title, String category, String tagline, String summary, boolean published) {}
-    private record NoteHitRow(String slug, String title, String topic, String difficulty, String body, boolean published) {}
-    private record BookHitRow(String slug, String title, String author, String category, String publicTakeaway, String matchedChapter) {}
-    private record HabitHitRow(String slug, String name, String category, int streak, String lastSession) {}
+    private record ProjectHitRow(
+        String slug,
+        String title,
+        String category,
+        String collectionName,
+        String tagline,
+        String summary,
+        String techStack,
+        boolean published,
+        double ftRank
+    ) {}
+
+    private record NoteHitRow(
+        String slug,
+        String title,
+        String topic,
+        String difficulty,
+        String body,
+        String tags,
+        boolean published,
+        double ftRank
+    ) {}
+
+    private record BookHitRow(
+        String slug,
+        String title,
+        String author,
+        String category,
+        String publicTakeaway,
+        String matchedChapter,
+        double ftRank
+    ) {}
+
+    private record HabitHitRow(
+        String slug,
+        String name,
+        String category,
+        int streak,
+        String lastSession,
+        double ftRank
+    ) {}
 
     @GetMapping("/api/public/search")
     public SearchResponse searchPublic(
         @RequestParam(name = "q", defaultValue = "") String q,
-        @RequestParam(name = "type", defaultValue = "all") String type
+        @RequestParam(name = "type", defaultValue = "all") String type,
+        @RequestParam(name = "topic", defaultValue = "") String topic,
+        @RequestParam(name = "tag", defaultValue = "") String tag
     ) {
-        return runSearch(q, type, false);
+        return runSearch(q, type, topic, tag, "published", false);
     }
 
     @GetMapping("/api/owner/search")
     public SearchResponse searchOwner(
         @RequestParam(name = "q", defaultValue = "") String q,
-        @RequestParam(name = "type", defaultValue = "all") String type
+        @RequestParam(name = "type", defaultValue = "all") String type,
+        @RequestParam(name = "topic", defaultValue = "") String topic,
+        @RequestParam(name = "tag", defaultValue = "") String tag,
+        @RequestParam(name = "status", defaultValue = "all") String status
     ) {
-        return runSearch(q, type, true);
+        return runSearch(q, type, topic, tag, status, true);
     }
 
-    private SearchResponse runSearch(String rawQuery, String rawType, boolean isOwner) {
+    private SearchResponse runSearch(
+        String rawQuery,
+        String rawType,
+        String rawTopic,
+        String rawTag,
+        String rawStatus,
+        boolean isOwner
+    ) {
         String query = rawQuery == null ? "" : rawQuery.trim();
         String scope = isOwner ? "owner" : "public";
         String type = rawType == null ? "all" : rawType.trim().toLowerCase(Locale.ROOT);
         if (!VALID_TYPES.contains(type)) type = "all";
+        String topicFilter = rawTopic == null ? "" : rawTopic.trim().toLowerCase(Locale.ROOT);
+        String tagFilter = rawTag == null ? "" : rawTag.trim().toLowerCase(Locale.ROOT);
+        String status = rawStatus == null ? "all" : rawStatus.trim().toLowerCase(Locale.ROOT);
+        if (!VALID_STATUS.contains(status)) status = "all";
+        if (!isOwner) status = "published";
 
-        if (query.isEmpty()) {
+        if (query.isEmpty() && topicFilter.isEmpty() && tagFilter.isEmpty()) {
             return new SearchResponse("", scope, 0, List.of());
         }
 
-        String like = "%" + escapeLike(query.toLowerCase(Locale.ROOT)) + "%";
-        String qLower = query.toLowerCase(Locale.ROOT);
+        String effectiveQuery = query.isEmpty() ? (!tagFilter.isEmpty() ? tagFilter : topicFilter) : query;
+        String like = "%" + escapeLike(effectiveQuery.toLowerCase(Locale.ROOT)) + "%";
+        String qLower = effectiveQuery.toLowerCase(Locale.ROOT);
         List<SearchHit> hits = new ArrayList<>();
 
         if ("all".equals(type) || "project".equals(type)) {
-            String sql = isOwner
-                ? """
-                  SELECT slug, title, category, tagline, summary, (published_at IS NOT NULL) AS published
-                  FROM project_item
-                  WHERE LOWER(title) LIKE :q ESCAPE '\\'
-                     OR LOWER(tagline) LIKE :q ESCAPE '\\'
-                     OR LOWER(category) LIKE :q ESCAPE '\\'
-                     OR LOWER(summary) LIKE :q ESCAPE '\\'
-                     OR LOWER(architecture) LIKE :q ESCAPE '\\'
-                     OR LOWER(tech_stack) LIKE :q ESCAPE '\\'
-                  LIMIT 20
-                  """
-                : """
-                  SELECT slug, title, category, tagline, summary, (published_at IS NOT NULL) AS published
-                  FROM project_item
-                  WHERE published_at IS NOT NULL
-                    AND (LOWER(title) LIKE :q ESCAPE '\\'
-                     OR LOWER(tagline) LIKE :q ESCAPE '\\'
-                     OR LOWER(category) LIKE :q ESCAPE '\\'
-                     OR LOWER(summary) LIKE :q ESCAPE '\\'
-                     OR LOWER(architecture) LIKE :q ESCAPE '\\'
-                     OR LOWER(tech_stack) LIKE :q ESCAPE '\\')
-                  LIMIT 20
-                  """;
-            List<ProjectHitRow> rows = jdbc.sql(sql).param("q", like).query(ProjectHitRow.class).list();
+            String pubClause = "published".equals(status)
+                ? "published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP"
+                : "draft".equals(status)
+                    ? "(published_at IS NULL OR published_at > CURRENT_TIMESTAMP)"
+                    : "TRUE";
+
+            String sql = """
+                SELECT slug, title, category, collection_name, tagline, summary, tech_stack,
+                       (published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP) AS published,
+                       COALESCE(ts_rank(
+                           to_tsvector('english',
+                               COALESCE(title,'') || ' ' || COALESCE(tagline,'') || ' ' ||
+                               COALESCE(category,'') || ' ' || COALESCE(collection_name,'') || ' ' ||
+                               COALESCE(summary,'') || ' ' || COALESCE(architecture,'') || ' ' ||
+                               COALESCE(tech_stack,'')),
+                           websearch_to_tsquery('english', :rawQ)
+                       ), 0)::double precision AS ft_rank
+                FROM project_item
+                WHERE\s""" + pubClause + "\n" + """
+                  AND (
+                    LOWER(title) LIKE :q ESCAPE '\\'
+                    OR LOWER(tagline) LIKE :q ESCAPE '\\'
+                    OR LOWER(category) LIKE :q ESCAPE '\\'
+                    OR LOWER(collection_name) LIKE :q ESCAPE '\\'
+                    OR LOWER(summary) LIKE :q ESCAPE '\\'
+                    OR LOWER(architecture) LIKE :q ESCAPE '\\'
+                    OR LOWER(tech_stack) LIKE :q ESCAPE '\\'
+                    OR to_tsvector('english',
+                        COALESCE(title,'') || ' ' || COALESCE(tagline,'') || ' ' ||
+                        COALESCE(category,'') || ' ' || COALESCE(collection_name,'') || ' ' ||
+                        COALESCE(summary,'') || ' ' || COALESCE(architecture,'') || ' ' ||
+                        COALESCE(tech_stack,'')) @@ websearch_to_tsquery('english', :rawQ)
+                  )
+                LIMIT 20
+                """;
+            List<ProjectHitRow> rows = jdbc.sql(sql)
+                .param("q", like)
+                .param("rawQ", effectiveQuery)
+                .query(ProjectHitRow.class)
+                .list();
             for (ProjectHitRow r : rows) {
-                int score = score(qLower, r.title(), r.summary());
+                if (!topicFilter.isEmpty()
+                    && !containsIgnoreCase(r.category(), topicFilter)
+                    && !containsIgnoreCase(r.collectionName(), topicFilter)) {
+                    continue;
+                }
+                if (!tagFilter.isEmpty() && !containsIgnoreCase(r.techStack(), tagFilter)) {
+                    continue;
+                }
+                ScoredMatch m = scoreMatch(qLower, r.title(), r.summary(), r.techStack(), r.ftRank());
                 hits.add(new SearchHit(
                     "project",
                     r.slug(),
                     r.title(),
-                    r.category(),
+                    r.collectionName() + " • " + r.category(),
                     truncate(r.tagline().isBlank() ? r.summary() : r.tagline(), 160),
                     "/projects/" + r.slug(),
                     r.published(),
-                    score
+                    m.score(),
+                    m.reason()
                 ));
             }
         }
 
         if ("all".equals(type) || "note".equals(type)) {
-            String sql = isOwner
-                ? """
-                  SELECT slug, title, topic, difficulty, body, (published_at IS NOT NULL) AS published
-                  FROM vault_note
-                  WHERE LOWER(title) LIKE :q ESCAPE '\\'
-                     OR LOWER(topic) LIKE :q ESCAPE '\\'
-                     OR LOWER(body) LIKE :q ESCAPE '\\'
-                     OR LOWER(COALESCE(code, '')) LIKE :q ESCAPE '\\'
-                  LIMIT 20
-                  """
-                : """
-                  SELECT slug, title, topic, difficulty, body, (published_at IS NOT NULL) AS published
-                  FROM vault_note
-                  WHERE published_at IS NOT NULL
-                    AND (LOWER(title) LIKE :q ESCAPE '\\'
-                     OR LOWER(topic) LIKE :q ESCAPE '\\'
-                     OR LOWER(body) LIKE :q ESCAPE '\\')
-                  LIMIT 20
-                  """;
-            List<NoteHitRow> rows = jdbc.sql(sql).param("q", like).query(NoteHitRow.class).list();
+            String pubClause = "published".equals(status)
+                ? "published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP"
+                : "draft".equals(status)
+                    ? "(published_at IS NULL OR published_at > CURRENT_TIMESTAMP)"
+                    : "TRUE";
+
+            String codeExpr = isOwner ? " || ' ' || COALESCE(code,'')" : "";
+            String codeLike = isOwner ? " OR LOWER(COALESCE(code, '')) LIKE :q ESCAPE '\\'" : "";
+            String sql = """
+                SELECT slug, title, topic, difficulty, body, tags,
+                       (published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP) AS published,
+                       COALESCE(ts_rank(
+                           to_tsvector('english',
+                               COALESCE(title,'') || ' ' || COALESCE(topic,'') || ' ' ||
+                               COALESCE(tags,'') || ' ' || COALESCE(body,'')""" + codeExpr + """
+                           ),
+                           websearch_to_tsquery('english', :rawQ)
+                       ), 0)::double precision AS ft_rank
+                FROM vault_note
+                WHERE\s""" + pubClause + "\n" + """
+                  AND (
+                    LOWER(title) LIKE :q ESCAPE '\\'
+                    OR LOWER(topic) LIKE :q ESCAPE '\\'
+                    OR LOWER(tags) LIKE :q ESCAPE '\\'
+                    OR LOWER(body) LIKE :q ESCAPE '\\'""" + codeLike + "\n" + """
+                    OR to_tsvector('english',
+                        COALESCE(title,'') || ' ' || COALESCE(topic,'') || ' ' ||
+                        COALESCE(tags,'') || ' ' || COALESCE(body,'')""" + codeExpr + """
+                    ) @@ websearch_to_tsquery('english', :rawQ)
+                  )
+                LIMIT 20
+                """;
+            List<NoteHitRow> rows = jdbc.sql(sql)
+                .param("q", like)
+                .param("rawQ", effectiveQuery)
+                .query(NoteHitRow.class)
+                .list();
             for (NoteHitRow r : rows) {
-                int score = score(qLower, r.title(), r.body());
+                if (!topicFilter.isEmpty() && !containsIgnoreCase(r.topic(), topicFilter)) {
+                    continue;
+                }
+                if (!tagFilter.isEmpty() && !containsIgnoreCase(r.tags(), tagFilter)) {
+                    continue;
+                }
+                ScoredMatch m = scoreMatch(qLower, r.title(), r.body(), r.tags(), r.ftRank());
                 hits.add(new SearchHit(
                     "note",
                     r.slug(),
@@ -145,48 +249,76 @@ public class SearchController {
                     truncate(r.body(), 160),
                     "/vault/" + r.slug(),
                     r.published(),
-                    score
+                    m.score(),
+                    m.reason()
                 ));
             }
         }
 
-        if ("all".equals(type) || "book".equals(type)) {
-            String sql = isOwner
+        if (("all".equals(type) || "book".equals(type)) && !"draft".equals(status)) {
+            String chapterSub = isOwner
                 ? """
-                  SELECT b.slug, b.title, b.author, b.category, b.public_takeaway,
-                         COALESCE((
-                           SELECT c.title || ': ' || c.summary
-                           FROM book_chapter c
-                           WHERE c.book_id = b.id
-                             AND (LOWER(c.title) LIKE :q ESCAPE '\\' OR LOWER(c.summary) LIKE :q ESCAPE '\\')
-                           ORDER BY c.id ASC
-                           LIMIT 1
-                         ), '') AS matched_chapter
-                  FROM book_item b
-                  WHERE LOWER(b.title) LIKE :q ESCAPE '\\'
-                     OR LOWER(b.author) LIKE :q ESCAPE '\\'
-                     OR LOWER(b.category) LIKE :q ESCAPE '\\'
-                     OR LOWER(b.public_takeaway) LIKE :q ESCAPE '\\'
-                     OR EXISTS (
-                       SELECT 1 FROM book_chapter c
-                       WHERE c.book_id = b.id
-                         AND (LOWER(c.title) LIKE :q ESCAPE '\\' OR LOWER(c.summary) LIKE :q ESCAPE '\\')
-                     )
-                  LIMIT 20
+                  COALESCE((
+                    SELECT c.title || ': ' || c.summary
+                    FROM book_chapter c
+                    WHERE c.book_id = b.id
+                      AND (LOWER(c.title) LIKE :q ESCAPE '\\' OR LOWER(c.summary) LIKE :q ESCAPE '\\'
+                           OR to_tsvector('english', COALESCE(c.title,'') || ' ' || COALESCE(c.summary,''))
+                              @@ websearch_to_tsquery('english', :rawQ))
+                    ORDER BY c.id ASC
+                    LIMIT 1
+                  ), '') AS matched_chapter
                   """
-                : """
-                  SELECT b.slug, b.title, b.author, b.category, b.public_takeaway, '' AS matched_chapter
-                  FROM book_item b
-                  WHERE LOWER(b.title) LIKE :q ESCAPE '\\'
-                     OR LOWER(b.author) LIKE :q ESCAPE '\\'
-                     OR LOWER(b.category) LIKE :q ESCAPE '\\'
-                     OR LOWER(b.public_takeaway) LIKE :q ESCAPE '\\'
-                  LIMIT 20
-                  """;
-            List<BookHitRow> rows = jdbc.sql(sql).param("q", like).query(BookHitRow.class).list();
+                : "'' AS matched_chapter";
+            String chapterExists = isOwner
+                ? """
+                  OR EXISTS (
+                    SELECT 1 FROM book_chapter c
+                    WHERE c.book_id = b.id
+                      AND (LOWER(c.title) LIKE :q ESCAPE '\\' OR LOWER(c.summary) LIKE :q ESCAPE '\\'
+                           OR to_tsvector('english', COALESCE(c.title,'') || ' ' || COALESCE(c.summary,''))
+                              @@ websearch_to_tsquery('english', :rawQ))
+                  )
+                  """
+                : "";
+
+            String sql = """
+                SELECT b.slug, b.title, b.author, b.category, b.public_takeaway,
+                       """ + chapterSub + """
+                       ,
+                       COALESCE(ts_rank(
+                           to_tsvector('english',
+                               COALESCE(b.title,'') || ' ' || COALESCE(b.author,'') || ' ' ||
+                               COALESCE(b.category,'') || ' ' || COALESCE(b.public_takeaway,'') || ' ' ||
+                               COALESCE(b.quote,'')),
+                           websearch_to_tsquery('english', :rawQ)
+                       ), 0)::double precision AS ft_rank
+                FROM book_item b
+                WHERE LOWER(b.title) LIKE :q ESCAPE '\\'
+                   OR LOWER(b.author) LIKE :q ESCAPE '\\'
+                   OR LOWER(b.category) LIKE :q ESCAPE '\\'
+                   OR LOWER(b.public_takeaway) LIKE :q ESCAPE '\\'
+                   OR to_tsvector('english',
+                       COALESCE(b.title,'') || ' ' || COALESCE(b.author,'') || ' ' ||
+                       COALESCE(b.category,'') || ' ' || COALESCE(b.public_takeaway,'') || ' ' ||
+                       COALESCE(b.quote,'')) @@ websearch_to_tsquery('english', :rawQ)
+                   """ + chapterExists + """
+                LIMIT 20
+                """;
+            List<BookHitRow> rows = jdbc.sql(sql)
+                .param("q", like)
+                .param("rawQ", effectiveQuery)
+                .query(BookHitRow.class)
+                .list();
             for (BookHitRow r : rows) {
+                if (!topicFilter.isEmpty() && !containsIgnoreCase(r.category(), topicFilter)) {
+                    continue;
+                }
+                if (!tagFilter.isEmpty() && !containsIgnoreCase(r.category(), tagFilter)) {
+                    continue;
+                }
                 String snippetSrc = (isOwner && !r.matchedChapter().isBlank()) ? r.matchedChapter() : r.publicTakeaway();
-                int score = score(qLower, r.title(), snippetSrc);
+                ScoredMatch m = scoreMatch(qLower, r.title(), snippetSrc, r.category(), r.ftRank());
                 hits.add(new SearchHit(
                     "book",
                     r.slug(),
@@ -195,34 +327,45 @@ public class SearchController {
                     truncate(snippetSrc, 160),
                     "/books",
                     true,
-                    score
+                    m.score(),
+                    m.reason()
                 ));
             }
         }
 
-        if ("all".equals(type) || "habit".equals(type)) {
-            String sql = isOwner
-                ? """
-                  SELECT slug, name, category, streak, last_session
-                  FROM habit_track
-                  WHERE LOWER(name) LIKE :q ESCAPE '\\'
-                     OR LOWER(category) LIKE :q ESCAPE '\\'
-                     OR LOWER(last_session) LIKE :q ESCAPE '\\'
-                  LIMIT 20
-                  """
-                : """
-                  SELECT slug, name, category, streak, '' AS last_session
-                  FROM habit_track
-                  WHERE LOWER(name) LIKE :q ESCAPE '\\'
-                     OR LOWER(category) LIKE :q ESCAPE '\\'
-                  LIMIT 20
-                  """;
-            List<HabitHitRow> rows = jdbc.sql(sql).param("q", like).query(HabitHitRow.class).list();
+        if (("all".equals(type) || "habit".equals(type)) && !"draft".equals(status)) {
+            String lastSessExpr = isOwner ? "last_session" : "'' AS last_session";
+            String lastSessLike = isOwner ? " OR LOWER(last_session) LIKE :q ESCAPE '\\'" : "";
+            String sql = """
+                SELECT slug, name, category, streak,\s""" + lastSessExpr + """
+                       ,
+                       COALESCE(ts_rank(
+                           to_tsvector('english', COALESCE(name,'') || ' ' || COALESCE(category,'')),
+                           websearch_to_tsquery('english', :rawQ)
+                       ), 0)::double precision AS ft_rank
+                FROM habit_track
+                WHERE LOWER(name) LIKE :q ESCAPE '\\'
+                   OR LOWER(category) LIKE :q ESCAPE '\\'""" + lastSessLike + "\n" + """
+                   OR to_tsvector('english', COALESCE(name,'') || ' ' || COALESCE(category,''))
+                      @@ websearch_to_tsquery('english', :rawQ)
+                LIMIT 20
+                """;
+            List<HabitHitRow> rows = jdbc.sql(sql)
+                .param("q", like)
+                .param("rawQ", effectiveQuery)
+                .query(HabitHitRow.class)
+                .list();
             for (HabitHitRow r : rows) {
+                if (!topicFilter.isEmpty() && !containsIgnoreCase(r.category(), topicFilter)) {
+                    continue;
+                }
+                if (!tagFilter.isEmpty() && !containsIgnoreCase(r.category(), tagFilter)) {
+                    continue;
+                }
                 String snippetSrc = isOwner && !r.lastSession().isBlank()
                     ? "Last session: " + r.lastSession()
                     : r.category() + " track • " + r.streak() + "-day streak";
-                int score = score(qLower, r.name(), snippetSrc);
+                ScoredMatch m = scoreMatch(qLower, r.name(), snippetSrc, r.category(), r.ftRank());
                 hits.add(new SearchHit(
                     "habit",
                     r.slug(),
@@ -231,7 +374,8 @@ public class SearchController {
                     truncate(snippetSrc, 160),
                     "/habits",
                     true,
-                    score
+                    m.score(),
+                    m.reason()
                 ));
             }
         }
@@ -240,14 +384,24 @@ public class SearchController {
         return new SearchResponse(query, scope, hits.size(), hits);
     }
 
-    private static int score(String qLower, String title, String body) {
+    private record ScoredMatch(int score, String reason) {}
+
+    private static ScoredMatch scoreMatch(String qLower, String title, String body, String tags, double ftRank) {
         String t = title == null ? "" : title.toLowerCase(Locale.ROOT);
         String b = body == null ? "" : body.toLowerCase(Locale.ROOT);
-        if (t.equals(qLower)) return 100;
-        if (t.startsWith(qLower)) return 90;
-        if (t.contains(qLower)) return 80;
-        if (b.contains(qLower)) return 65;
-        return 50;
+        String g = tags == null ? "" : tags.toLowerCase(Locale.ROOT);
+        int ftBonus = (int) Math.min(25, Math.round(ftRank * 100));
+
+        if (t.equals(qLower)) return new ScoredMatch(100, "exact-title");
+        if (t.startsWith(qLower)) return new ScoredMatch(92 + Math.min(8, ftBonus), "title-prefix");
+        if (t.contains(qLower)) return new ScoredMatch(82 + Math.min(12, ftBonus), "title-match");
+        if (g.contains(qLower)) return new ScoredMatch(74 + Math.min(15, ftBonus), "tag-match");
+        if (b.contains(qLower)) return new ScoredMatch(65 + Math.min(20, ftBonus), "body-match");
+        return new ScoredMatch(55 + ftBonus, "full-text");
+    }
+
+    private static boolean containsIgnoreCase(String value, String needleLower) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needleLower);
     }
 
     private static String escapeLike(String input) {

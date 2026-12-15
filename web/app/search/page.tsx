@@ -8,9 +8,9 @@ export const metadata = { title: 'Search | Hrishikesh Bharti' };
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; type?: string }>;
+  searchParams: Promise<{ q?: string; type?: string; topic?: string; tag?: string; status?: string }>;
 }) {
-  const { q = '', type = 'all' } = await searchParams;
+  const { q = '', type = 'all', topic = '', tag = '', status = 'all' } = await searchParams;
   let isOwner = false;
   try {
     isOwner = Boolean(await ownerSession());
@@ -18,6 +18,14 @@ export default async function SearchPage({
     isOwner = false;
   }
 
-  const initialResult = await runSearchForViewer(q, type, isOwner);
-  return <SearchWorkspace initialResult={initialResult} initialType={type} />;
+  const initialResult = await runSearchForViewer(q, { type, topic, tag, status }, isOwner);
+  return (
+    <SearchWorkspace
+      initialResult={initialResult}
+      initialType={type}
+      initialTopic={topic}
+      initialTag={tag}
+      initialStatus={status}
+    />
+  );
 }

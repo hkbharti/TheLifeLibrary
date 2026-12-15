@@ -10,6 +10,7 @@ export type SearchHit = {
   href: string;
   published: boolean;
   score: number;
+  matchReason?: string;
 };
 
 export type SearchResponse = {
@@ -19,18 +20,30 @@ export type SearchResponse = {
   hits: SearchHit[];
 };
 
+export type SearchFilters = {
+  type?: string;
+  topic?: string;
+  tag?: string;
+  status?: string;
+};
+
 export async function runSearchForViewer(
   query: string,
-  type: string,
+  filters: SearchFilters | string,
   isOwner: boolean
 ): Promise<SearchResponse> {
   const q = query.trim();
+  const f: SearchFilters = typeof filters === 'string' ? { type: filters } : filters;
   const scope: 'public' | 'owner' = isOwner ? 'owner' : 'public';
-  if (!api || !q) {
+  if (!api || (!q && !f.topic?.trim() && !f.tag?.trim())) {
     return { query: q, scope, total: 0, hits: [] };
   }
 
-  const params = new URLSearchParams({ q, type: type || 'all' });
+  const params = new URLSearchParams({ q, type: f.type || 'all' });
+  if (f.topic?.trim()) params.set('topic', f.topic.trim());
+  if (f.tag?.trim()) params.set('tag', f.tag.trim());
+  if (isOwner && f.status && f.status !== 'all') params.set('status', f.status);
+
   const endpoint = isOwner ? `/api/owner/search?${params}` : `/api/public/search?${params}`;
   const headers: Record<string, string> = {};
   if (isOwner) {
