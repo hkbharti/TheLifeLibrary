@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { ownerSession } from '../../../lib/owner';
 import { getNoteForViewer } from '../../../lib/vault';
-import { highlightCodeHtml } from '../../../lib/hub-data';
+import { CodeBlock, MarkdownProse } from '../../../components/rich-content';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +75,7 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ slu
           </div>
         )}
 
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">{note.body}</p>
+        <MarkdownProse content={note.body} />
 
         {note.edgeCases && (
           <div className="rounded-xl border border-hairline bg-obsidian p-4">
@@ -88,23 +88,13 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ slu
 
         {note.code && (
           <div className="pt-1">
-            <div className="rounded-t-xl border border-b-0 border-hairline bg-obsidian px-3.5 py-2 text-[11px] font-semibold text-muted">
-              Primary Implementation (Java / SQL)
-            </div>
-            <pre className="overflow-x-auto rounded-b-xl border border-hairline bg-[#0B0B0E] p-4 font-mono text-xs leading-relaxed text-[#edf1f6]">
-              <code dangerouslySetInnerHTML={{ __html: highlightCodeHtml(note.code) }} />
-            </pre>
+            <CodeBlock code={note.code} label="Primary Implementation (Java / SQL)" />
           </div>
         )}
 
         {note.pythonCode && (
           <div className="pt-1">
-            <div className="rounded-t-xl border border-b-0 border-hairline bg-obsidian px-3.5 py-2 text-[11px] font-semibold text-muted">
-              Python 3 Implementation
-            </div>
-            <pre className="overflow-x-auto rounded-b-xl border border-hairline bg-[#0B0B0E] p-4 font-mono text-xs leading-relaxed text-[#edf1f6]">
-              <code dangerouslySetInnerHTML={{ __html: highlightCodeHtml(note.pythonCode) }} />
-            </pre>
+            <CodeBlock code={note.pythonCode} label="Python 3 Implementation" />
           </div>
         )}
       </div>

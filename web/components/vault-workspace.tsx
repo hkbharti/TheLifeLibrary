@@ -25,6 +25,7 @@ import {
 } from '../lib/hub-data';
 import type { Note, NotePayload } from '../lib/vault';
 import { useHub } from './hub-provider';
+import { CodeBlock, MarkdownProse } from './rich-content';
 
 function DiffBadge({ diff }: { diff: 'Easy' | 'Medium' | 'Hard' }) {
   if (diff === 'Easy') {
@@ -885,19 +886,14 @@ export default function VaultWorkspace({
                         {form.spaceComplexity && <span className="text-brand">Space: {form.spaceComplexity}</span>}
                       </div>
                     )}
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">
-                      {form.body || 'No body text yet.'}
-                    </p>
+                    <MarkdownProse content={form.body || 'No body text yet.'} />
                     {form.edgeCases && (
                       <div className="rounded-lg border border-hairline bg-surface p-3 text-xs text-muted">
                         <strong className="text-progress">Edge Cases:</strong> {form.edgeCases}
                       </div>
                     )}
-                    {form.code && (
-                      <pre className="overflow-x-auto rounded-lg border border-hairline bg-[#0B0B0E] p-3 font-mono text-xs text-[#edf1f6]">
-                        <code dangerouslySetInnerHTML={{ __html: highlightCodeHtml(form.code) }} />
-                      </pre>
-                    )}
+                    {form.code && <CodeBlock code={form.code} label="Primary Code (Java / SQL)" />}
+                    {form.pythonCode && <CodeBlock code={form.pythonCode} label="Python 3" />}
                   </div>
                 ) : (
                   <>
