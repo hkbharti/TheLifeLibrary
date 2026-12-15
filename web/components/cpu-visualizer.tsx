@@ -192,35 +192,56 @@ export default function CpuVisualizer() {
   }
 
   return (
-    <div className="space-y-4 rounded-2xl border border-hairline bg-surface p-6">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className="space-y-4 rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-display text-lg font-bold text-ink">CPU Scheduling Algorithms Visualizer</h3>
+            <h3 className="font-display text-lg font-bold text-ink">CPU Scheduling Visualizer v2</h3>
             <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10.5px] font-semibold text-mastery">
-              INTERACTIVE SIMULATOR
+              LIVE ON RENDER • 6 POLICIES
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-muted">Java, OOP, Algorithm Design • Mar 2023 – Jun 2023</p>
+          <p className="mt-0.5 text-xs text-muted">
+            Java 21, Spring Boot, REST API, Docker, Jenkins &amp; GHCR • 2023 – 2026 (v2)
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setProcesses(DEFAULT_PROCESSES);
-            showToast('Reset CPU processes P1–P4 to default values');
-          }}
-          className="rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-[11px] text-muted transition hover:text-ink"
-        >
-          Reset Defaults
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <a
+            href="https://cpu-scheduling-visualizer-v2.onrender.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg bg-brand px-2.5 py-1 text-[11px] font-semibold text-brandInk transition hover:bg-brandHover hover:text-white"
+          >
+            Live v2 App ↗
+          </a>
+          <a
+            href="https://github.com/hkbharti/cpu_scheduling_algo_visualizer/tree/v2"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-brand/50 hover:text-brand"
+          >
+            GitHub v2 ↗
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              setProcesses(DEFAULT_PROCESSES);
+              showToast('Reset CPU processes P1–P4 to default values');
+            }}
+            className="rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-[11px] text-muted transition hover:text-ink"
+          >
+            Reset
+          </button>
+        </div>
       </div>
 
       <p className="text-xs leading-relaxed text-muted">
-        Designed and built an interactive visualizer supporting <strong className="text-ink">FCFS</strong>,{' '}
-        <strong className="text-ink">SJF</strong>, <strong className="text-ink">SRT (Preemptive)</strong>, and{' '}
-        <strong className="text-ink">Round Robin (q=2)</strong> CPU scheduling algorithms with real-time Gantt chart
-        simulation and turnaround metrics.
+        Standalone <strong className="text-ink">Java 21 &amp; Spring Boot</strong> visualizer helping students compare{' '}
+        <strong className="text-ink">FCFS, SJF, SRTF, Round Robin (q=1/2/4), Priority &amp; Multilevel Queue</strong>{' '}
+        with synchronized Gantt timelines, context-switch overhead, JSON import/export, guided experiments, and
+        step-by-step <strong className="text-ink">Trace Replay</strong>. Try the quick in-browser preview below or launch
+        the full v2 simulator above.
       </p>
 
       {/* Algorithm Selector Pills */}

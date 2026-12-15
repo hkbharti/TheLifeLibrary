@@ -685,25 +685,25 @@ export default function HabitsPage() {
               className="flex flex-col justify-between rounded-2xl border border-hairline bg-surface p-5"
             >
               <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
                     <div
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-hairline bg-obsidian"
                       style={{ color: h.accentColor }}
                     >
                       <HabitIcon icon={h.icon} />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <h2 className="font-display text-sm font-bold text-ink">{h.name}</h2>
+                        <h2 className="font-display text-sm font-bold leading-snug text-ink">{h.name}</h2>
                         {h.isPrivate && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-obsidian px-1.5 py-0.5 text-[9.5px] font-semibold text-muted">
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-obsidian px-1.5 py-0.5 text-[9.5px] font-semibold text-muted">
                             <Lock className="h-2.5 w-2.5" />
                             Private
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] text-muted">
+                      <span className="block truncate text-[10.5px] text-muted">
                         {h.category} •{' '}
                         {mode === 'quit'
                           ? 'Quit / Clean Streak'
@@ -716,18 +716,18 @@ export default function HabitsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-end gap-1">
+                  <div className="flex shrink-0 flex-col items-end gap-1">
                     <div className="flex items-center gap-1">
                       {milestone && (
-                        <span className="rounded-full border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10px] font-semibold text-progress">
+                        <span className="whitespace-nowrap rounded-full border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10px] font-semibold text-progress">
                           {milestone}
                         </span>
                       )}
-                      <span className="inline-flex items-center gap-1 rounded-full border border-mastery/30 bg-mastery/10 px-2.5 py-0.5 text-[11px] font-semibold text-mastery tabular-nums">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-mastery/30 bg-mastery/10 px-2.5 py-0.5 text-[11px] font-semibold text-mastery tabular-nums">
                         {mode === 'quit' ? `🛡️ ${h.streak}d clean` : `🔥 ${h.streak}d streak`}
                       </span>
                     </div>
-                    <span className="text-[10px] text-muted tabular-nums">
+                    <span className="whitespace-nowrap text-[10px] text-muted tabular-nums">
                       Longest: {h.longestStreak ?? h.streak}d
                     </span>
                   </div>
@@ -756,8 +756,8 @@ export default function HabitsPage() {
               </div>
 
               {isOwner ? (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
-                  <span className="text-[10px] text-muted tabular-nums">
+                <div className="mt-4 flex flex-col gap-2.5 border-t border-hairline pt-3 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="whitespace-nowrap text-[11px] font-medium text-muted tabular-nums">
                     {h.weeklyActualMins} / {h.weeklyTargetMins} {unit} this week
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -767,7 +767,7 @@ export default function HabitsPage() {
                           type="button"
                           disabled={quickBusyId === h.id}
                           onClick={() => handleQuickCheckIn(h, 'done')}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                             h.loggedToday
                               ? 'border-mastery/50 bg-mastery/15 text-mastery'
                               : 'border-mastery/40 bg-mastery text-obsidian hover:opacity-90'
@@ -780,7 +780,7 @@ export default function HabitsPage() {
                           type="button"
                           disabled={quickBusyId === h.id}
                           onClick={() => handleQuickCheckIn(h, 'slip')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-400 transition hover:bg-rose-500/20"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-400 transition hover:bg-rose-500/20"
                           title="Record a slip today (resets current streak, preserves longest)"
                         >
                           <RotateCcw className="h-3 w-3" />
@@ -792,7 +792,7 @@ export default function HabitsPage() {
                         type="button"
                         disabled={quickBusyId === h.id}
                         onClick={() => handleQuickCheckIn(h, 'done')}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           h.loggedToday
                             ? 'border-mastery/50 bg-mastery/15 text-mastery'
                             : 'border-brand/40 bg-brand/15 text-brand hover:bg-brand hover:text-brandInk'
@@ -806,7 +806,7 @@ export default function HabitsPage() {
                         type="button"
                         disabled={quickBusyId === h.id}
                         onClick={() => handleQuickCheckIn(h, 'done')}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+                        className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         +1 {unit}
@@ -816,7 +816,7 @@ export default function HabitsPage() {
                         type="button"
                         disabled={quickBusyId === h.id}
                         onClick={() => handleQuickCheckIn(h, 'done')}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+                        className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         +30m
@@ -827,7 +827,7 @@ export default function HabitsPage() {
                       <button
                         type="button"
                         onClick={() => openSessionsModal(h)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-mastery/60 hover:text-mastery"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-mastery/60 hover:text-mastery"
                         title="View, edit, or backdate logs"
                       >
                         <CalendarClock className="h-3.5 w-3.5" />
@@ -838,7 +838,7 @@ export default function HabitsPage() {
                       <button
                         type="button"
                         onClick={() => openEditHabit(h)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand/60 hover:text-brand"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand/60 hover:text-brand"
                         title={`Edit ${h.name}`}
                       >
                         <Pencil className="h-3.5 w-3.5" />
