@@ -37,6 +37,7 @@ import {
   type HeatmapDay,
 } from '../../lib/hub-data';
 import { useHub, type NewHabitInput } from '../../components/hub-provider';
+import { WeeklyReviewCard } from '../../components/weekly-review-card';
 
 const HABIT_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
@@ -376,6 +377,9 @@ export default function HabitsPage() {
 
   return (
     <section className="animate-view space-y-5">
+      {/* THIS WEEK IN REVIEW + STREAKS AT RISK (OWNER ONLY) */}
+      <WeeklyReviewCard />
+
       {/* TODAY'S 1-TAP QUICK CHECK-IN BAR (OWNER ONLY) */}
       {isOwner && habits.length > 0 && (
         <div className="rounded-2xl border border-mastery/30 bg-surface p-4 sm:p-5">

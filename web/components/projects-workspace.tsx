@@ -131,6 +131,7 @@ export default function ProjectsWorkspace({
 
   // Add/Edit Modal State
   const [modalOpen, setModalOpen] = useState(false);
+  const [editorTab, setEditorTab] = useState<'essentials' | 'deep-dive' | 'links'>('essentials');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [slugTouched, setSlugTouched] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm());
@@ -190,6 +191,7 @@ export default function ProjectsWorkspace({
 
   function openCreateModal() {
     setEditingId(null);
+    setEditorTab('essentials');
     setSlugTouched(false);
     setForm(emptyForm());
     setFormError(null);
@@ -198,6 +200,7 @@ export default function ProjectsWorkspace({
 
   function openEditModal(project: ProjectItem) {
     setEditingId(project.id);
+    setEditorTab('essentials');
     setSlugTouched(true);
     setForm(fromProject(project));
     setFormError(null);
@@ -815,6 +818,27 @@ export default function ProjectsWorkspace({
                 </button>
               </div>
 
+              <div className="grid shrink-0 grid-cols-3 gap-1.5 border-b border-hairline bg-obsidian px-6 py-2">
+                {(
+                  [
+                    ['essentials', '1. Essentials'],
+                    ['deep-dive', '2. Deep Dive'],
+                    ['links', '3. Links & Visibility'],
+                  ] as const
+                ).map(([tabKey, label]) => (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    onClick={() => setEditorTab(tabKey)}
+                    className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                      editorTab === tabKey ? 'bg-brand text-brandInk shadow-sm' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               <form onSubmit={handleSaveProject} className="space-y-4 overflow-y-auto p-6">
               {formError && (
                 <div
@@ -825,268 +849,297 @@ export default function ProjectsWorkspace({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Project Title *</label>
-                  <input
-                    required
-                    type="text"
-                    value={form.title}
-                    onChange={(e) => {
-                      const title = e.target.value;
-                      setForm((prev) => ({
-                        ...prev,
-                        title,
-                        slug: slugTouched ? prev.slug : slugify(title),
-                      }));
-                    }}
-                    placeholder="e.g., Distributed Rate Limiter"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">URL Slug *</label>
-                  <input
-                    required
-                    type="text"
-                    pattern="^[a-z0-9]+(-[a-z0-9]+)*$"
-                    value={form.slug}
-                    onChange={(e) => {
-                      setSlugTouched(true);
-                      setForm((prev) => ({ ...prev, slug: e.target.value.toLowerCase() }));
-                    }}
-                    placeholder="distributed-rate-limiter"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-              </div>
+              {editorTab === 'essentials' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Project Title *</label>
+                      <input
+                        required
+                        type="text"
+                        value={form.title}
+                        onChange={(e) => {
+                          const title = e.target.value;
+                          setForm((prev) => ({
+                            ...prev,
+                            title,
+                            slug: slugTouched ? prev.slug : slugify(title),
+                          }));
+                        }}
+                        placeholder="e.g., Distributed Rate Limiter"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">URL Slug *</label>
+                      <input
+                        required
+                        type="text"
+                        pattern="^[a-z0-9]+(-[a-z0-9]+)*$"
+                        value={form.slug}
+                        onChange={(e) => {
+                          setSlugTouched(true);
+                          setForm((prev) => ({ ...prev, slug: e.target.value.toLowerCase() }));
+                        }}
+                        placeholder="distributed-rate-limiter"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                  </div>
 
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Tagline</label>
-                <input
-                  type="text"
-                  value={form.tagline}
-                  onChange={(e) => setForm((prev) => ({ ...prev, tagline: e.target.value }))}
-                  placeholder="One-line engineering value proposition"
-                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                />
-              </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Tagline</label>
+                    <input
+                      type="text"
+                      value={form.tagline}
+                      onChange={(e) => setForm((prev) => ({ ...prev, tagline: e.target.value }))}
+                      placeholder="One-line engineering value proposition"
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
-                  <input
-                    type="text"
-                    value={form.category}
-                    onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
-                    placeholder="BACKEND SYSTEM"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Status</label>
-                  <input
-                    type="text"
-                    value={form.statusLabel}
-                    onChange={(e) => setForm((prev) => ({ ...prev, statusLabel: e.target.value }))}
-                    placeholder="PRODUCTION"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Timeframe</label>
-                  <input
-                    type="text"
-                    value={form.timeframe}
-                    onChange={(e) => setForm((prev) => ({ ...prev, timeframe: e.target.value }))}
-                    placeholder="2026 – Present"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Metric Badge</label>
-                  <input
-                    type="text"
-                    value={form.metricBadge}
-                    onChange={(e) => setForm((prev) => ({ ...prev, metricBadge: e.target.value }))}
-                    placeholder="50k req/s"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
+                      <input
+                        type="text"
+                        value={form.category}
+                        onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
+                        placeholder="BACKEND SYSTEM"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Status</label>
+                      <input
+                        type="text"
+                        value={form.statusLabel}
+                        onChange={(e) => setForm((prev) => ({ ...prev, statusLabel: e.target.value }))}
+                        placeholder="LIVE ON RENDER"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Timeframe</label>
+                      <input
+                        type="text"
+                        value={form.timeframe}
+                        onChange={(e) => setForm((prev) => ({ ...prev, timeframe: e.target.value }))}
+                        placeholder="2026 – Present"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Metric Badge</label>
+                      <input
+                        type="text"
+                        value={form.metricBadge}
+                        onChange={(e) => setForm((prev) => ({ ...prev, metricBadge: e.target.value }))}
+                        placeholder="50k req/s"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Curated Collection</label>
-                  <input
-                    type="text"
-                    value={form.collectionName}
-                    onChange={(e) => setForm((prev) => ({ ...prev, collectionName: e.target.value }))}
-                    placeholder="e.g., Core Systems, Applied AI, Systems & Simulators"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Screenshot URL (optional)</label>
-                  <input
-                    type="text"
-                    value={form.screenshotUrl}
-                    onChange={(e) => setForm((prev) => ({ ...prev, screenshotUrl: e.target.value }))}
-                    placeholder="https://... or /images/demo.png"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-              </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Executive Summary *</label>
+                    <textarea
+                      required
+                      rows={3}
+                      value={form.summary}
+                      onChange={(e) => setForm((prev) => ({ ...prev, summary: e.target.value }))}
+                      placeholder="Concise overview of what this project does and why it matters..."
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
 
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Executive Summary *</label>
-                <textarea
-                  required
-                  rows={2}
-                  value={form.summary}
-                  onChange={(e) => setForm((prev) => ({ ...prev, summary: e.target.value }))}
-                  placeholder="Concise overview of what this project does and why it matters..."
-                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                />
-              </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">
+                      Tech Stack (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={form.techStackText}
+                      onChange={(e) => setForm((prev) => ({ ...prev, techStackText: e.target.value }))}
+                      placeholder="Java 21, Spring Boot 4, PostgreSQL, Redis, Docker"
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Problem &amp; Constraints</label>
-                  <textarea
-                    rows={3}
-                    value={form.problem}
-                    onChange={(e) => setForm((prev) => ({ ...prev, problem: e.target.value }))}
-                    placeholder="What bottleneck, failure mode, or gap did this solve?"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
+              {editorTab === 'deep-dive' && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Problem &amp; Constraints</label>
+                    <textarea
+                      rows={3}
+                      value={form.problem}
+                      onChange={(e) => setForm((prev) => ({ ...prev, problem: e.target.value }))}
+                      placeholder="What bottleneck, failure mode, or gap did this solve?"
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Architecture &amp; Decisions</label>
+                    <textarea
+                      rows={3}
+                      value={form.architecture}
+                      onChange={(e) => setForm((prev) => ({ ...prev, architecture: e.target.value }))}
+                      placeholder="Services, data flow, indexing, security, and trade-offs..."
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">
+                      Verified Outcomes (one per line)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={form.outcomesText}
+                      onChange={(e) => setForm((prev) => ({ ...prev, outcomesText: e.target.value }))}
+                      placeholder={'Reduced p99 latency by 45%\nZero-downtime rolling deploys'}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">
+                      Interactive Preview Snippet / ASCII Diagram (optional)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={form.previewSnippet}
+                      onChange={(e) => setForm((prev) => ({ ...prev, previewSnippet: e.target.value }))}
+                      placeholder={'Client -> API Gateway -> Redis Token Bucket -> Backend Service\np99 Check Latency: 1.4ms | Throughput: 50,000 req/s'}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Architecture &amp; Decisions</label>
-                  <textarea
-                    rows={3}
-                    value={form.architecture}
-                    onChange={(e) => setForm((prev) => ({ ...prev, architecture: e.target.value }))}
-                    placeholder="Services, data flow, indexing, security, and trade-offs..."
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-              </div>
+              )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">
-                    Verified Outcomes (one per line)
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={form.outcomesText}
-                    onChange={(e) => setForm((prev) => ({ ...prev, outcomesText: e.target.value }))}
-                    placeholder={'Reduced p99 latency by 45%\nZero-downtime rolling deploys'}
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">
-                    Tech Stack (comma-separated)
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={form.techStackText}
-                    onChange={(e) => setForm((prev) => ({ ...prev, techStackText: e.target.value }))}
-                    placeholder="Java 21, Spring Boot 4, PostgreSQL, Redis, Docker"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-              </div>
+              {editorTab === 'links' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">GitHub / Repo URL</label>
+                      <input
+                        type="text"
+                        value={form.repoUrl}
+                        onChange={(e) => setForm((prev) => ({ ...prev, repoUrl: e.target.value }))}
+                        placeholder="https://github.com/hkbharti/..."
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Live Demo URL</label>
+                      <input
+                        type="text"
+                        value={form.demoUrl}
+                        onChange={(e) => setForm((prev) => ({ ...prev, demoUrl: e.target.value }))}
+                        placeholder="https://...onrender.com"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Preview Style</label>
-                  <select
-                    value={form.previewType}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, previewType: e.target.value as ProjectPreviewType }))
-                    }
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Curated Collection</label>
+                      <input
+                        type="text"
+                        value={form.collectionName}
+                        onChange={(e) => setForm((prev) => ({ ...prev, collectionName: e.target.value }))}
+                        placeholder="Core Systems, Simulators..."
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Preview Style</label>
+                      <select
+                        value={form.previewType}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, previewType: e.target.value as ProjectPreviewType }))
+                        }
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      >
+                        <option value="showcase">Custom Blueprint / Snippet</option>
+                        <option value="architecture">Interactive 4-Tier Architecture</option>
+                        <option value="cpu-visualizer">Live CPU Scheduler Simulator</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Screenshot URL</label>
+                      <input
+                        type="text"
+                        value={form.screenshotUrl}
+                        onChange={(e) => setForm((prev) => ({ ...prev, screenshotUrl: e.target.value }))}
+                        placeholder="https://... or /images/demo.png"
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-5 rounded-xl border border-hairline bg-obsidian px-4 py-3 text-xs">
+                    <label className="flex cursor-pointer items-center gap-2 text-ink">
+                      <input
+                        type="checkbox"
+                        checked={form.published}
+                        onChange={(e) => setForm((prev) => ({ ...prev, published: e.target.checked }))}
+                        className="h-4 w-4 accent-[#a5b4fc]"
+                      />
+                      <span>Publish publicly (visible to visitors)</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-ink">
+                      <input
+                        type="checkbox"
+                        checked={form.featured}
+                        onChange={(e) => setForm((prev) => ({ ...prev, featured: e.target.checked }))}
+                        className="h-4 w-4 accent-[#a5b4fc]"
+                      />
+                      <span>Featured project</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4">
+                <div className="flex items-center gap-1.5 text-[11px] text-muted">
+                  {editorTab !== 'essentials' && (
+                    <button
+                      type="button"
+                      onClick={() => setEditorTab(editorTab === 'links' ? 'deep-dive' : 'essentials')}
+                      className="rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-ink hover:border-brand/50"
+                    >
+                      ← Back
+                    </button>
+                  )}
+                  {editorTab !== 'links' && (
+                    <button
+                      type="button"
+                      onClick={() => setEditorTab(editorTab === 'essentials' ? 'deep-dive' : 'links')}
+                      className="rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-brand hover:border-brand/50"
+                    >
+                      Next →
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-lg border border-hairline bg-obsidian px-4 py-2 text-xs font-medium text-muted hover:text-ink"
                   >
-                    <option value="showcase">Custom Blueprint / Snippet</option>
-                    <option value="architecture">Interactive 4-Tier Architecture</option>
-                    <option value="cpu-visualizer">Live CPU Scheduler Simulator</option>
-                  </select>
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-5 py-2 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Create Project'}
+                  </button>
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">GitHub / Repo URL</label>
-                  <input
-                    type="text"
-                    value={form.repoUrl}
-                    onChange={(e) => setForm((prev) => ({ ...prev, repoUrl: e.target.value }))}
-                    placeholder="https://github.com/hkbharti/..."
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Live Demo URL</label>
-                  <input
-                    type="text"
-                    value={form.demoUrl}
-                    onChange={(e) => setForm((prev) => ({ ...prev, demoUrl: e.target.value }))}
-                    placeholder="https://... or /route"
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">
-                  Interactive Preview Snippet / ASCII Diagram (optional)
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.previewSnippet}
-                  onChange={(e) => setForm((prev) => ({ ...prev, previewSnippet: e.target.value }))}
-                  placeholder={'Client -> API Gateway -> Redis Token Bucket -> Backend Service\np99 Check Latency: 1.4ms | Throughput: 50,000 req/s'}
-                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-5 rounded-xl border border-hairline bg-obsidian px-4 py-3 text-xs">
-                <label className="flex cursor-pointer items-center gap-2 text-ink">
-                  <input
-                    type="checkbox"
-                    checked={form.published}
-                    onChange={(e) => setForm((prev) => ({ ...prev, published: e.target.checked }))}
-                    className="h-4 w-4 accent-[#a5b4fc]"
-                  />
-                  <span>Publish publicly (visible to visitors)</span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-2 text-ink">
-                  <input
-                    type="checkbox"
-                    checked={form.featured}
-                    onChange={(e) => setForm((prev) => ({ ...prev, featured: e.target.checked }))}
-                    className="h-4 w-4 accent-[#a5b4fc]"
-                  />
-                  <span>Featured project</span>
-                </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-hairline pt-4">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-hairline bg-obsidian px-4 py-2 text-xs font-medium text-muted hover:text-ink"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-5 py-2 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white disabled:opacity-60"
-                >
-                  {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Create Project'}
-                </button>
               </div>
               </form>
             </div>

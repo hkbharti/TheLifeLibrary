@@ -655,6 +655,7 @@ function BookDetailModal() {
     activeBookId,
     setActiveBookId,
     books,
+    habits,
     dsaEntries,
     isOwner,
     navigateToTarget,
@@ -663,6 +664,7 @@ function BookDetailModal() {
     deleteBookTakeaway,
     logBookSession,
     deleteBookSession,
+    logHabitSession,
   } = useHub();
   const [editingChapterId, setEditingChapterId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -687,7 +689,12 @@ function BookDetailModal() {
   const [sessionPagesStr, setSessionPagesStr] = useState('20');
   const [sessionMinsStr, setSessionMinsStr] = useState('30');
   const [sessionNote, setSessionNote] = useState('');
+  const [syncToReadingHabit, setSyncToReadingHabit] = useState(true);
   const [savingSession, setSavingSession] = useState(false);
+
+  const readingHabit = habits.find(
+    (h) => h.category.trim().toLowerCase() === 'reading' || h.icon === 'book-open'
+  );
 
   useEffect(() => {
     setEditingChapterId(null);
@@ -1009,6 +1016,14 @@ function BookDetailModal() {
                         minutes: mins,
                         note: sessionNote.trim(),
                       });
+                      if (ok && syncToReadingHabit && readingHabit) {
+                        const habitSummary = `Read +${pages}p of "${book.title}"${
+                          sessionNote.trim() ? ` — ${sessionNote.trim()}` : ''
+                        }`;
+                        await logHabitSession(readingHabit.id, mins, habitSummary, {
+                          sessionDate,
+                        });
+                      }
                       setSavingSession(false);
                       if (ok) setSessionNote('');
                     }}
@@ -1145,6 +1160,21 @@ function BookDetailModal() {
                             )}/${book.totalPages}p)`}
                       </button>
                     </div>
+
+                    {readingHabit && (
+                      <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-hairline bg-surface/70 px-3 py-2 text-[11px]">
+                        <span className="text-muted">
+                          ⚡ Also log <strong className="text-ink">{parseInt(sessionMinsStr, 10) || 30}m</strong> to{' '}
+                          <strong className="text-mastery">{readingHabit.name}</strong> habit &amp; heatmap
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={syncToReadingHabit}
+                          onChange={(e) => setSyncToReadingHabit(e.target.checked)}
+                          className="h-3.5 w-3.5 shrink-0 accent-brand"
+                        />
+                      </label>
+                    )}
                   </form>
 
                   {book.sessions && book.sessions.length > 0 && (
@@ -1255,22 +1285,25 @@ function AdminLogModal() {
 
   const [projTitle, setProjTitle] = useState('');
   const [projCategory, setProjCategory] = useState('BACKEND SYSTEM');
+  const [projStatus, setProjStatus] = useState('ACTIVE');
   const [projTimeframe, setProjTimeframe] = useState('2026');
   const [projSummary, setProjSummary] = useState('');
   const [projStack, setProjStack] = useState('Java 21, Spring Boot 4, PostgreSQL');
   const [projRepo, setProjRepo] = useState('');
+  const [projDemo, setProjDemo] = useState('');
+  const [projPublished, setProjPublished] = useState(true);
   const [projSaving, setProjSaving] = useState(false);
   const [projError, setProjError] = useState<string | null>(null);
 
   const [dsaTitle, setDsaTitle] = useState('');
   const [dsaTopic, setDsaTopic] = useState('Dynamic Programming');
+  const [dsaTags, setDsaTags] = useState('');
+  const [dsaPublished, setDsaPublished] = useState(true);
   const [dsaDiff, setDsaDiff] = useState<'Easy' | 'Medium' | 'Hard'>('Medium');
-  const [dsaTime, setDsaTime] = useState('O(E log V)');
-  const [dsaSpace, setDsaSpace] = useState('O(V + E)');
+  const [dsaTime, setDsaTime] = useState('O(N)');
+  const [dsaSpace, setDsaSpace] = useState('O(1)');
   const [dsaApproach, setDsaApproach] = useState('');
-  const [dsaJava, setDsaJava] = useState(
-    `public int solve(int[][] edges, int n) {\n    PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[1]));\n    return 0;\n}`
-  );
+  const [dsaJava, setDsaJava] = useState('');
 
   const [bookMode, setBookMode] = useState<'takeaway' | 'new'>('takeaway');
   const [bookId, setBookId] = useState(books[0]?.id ?? 'ddia');
@@ -1382,7 +1415,7 @@ function AdminLogModal() {
                     title: projTitle.trim(),
                     tagline: '',
                     category: projCategory.trim() || 'ENGINEERING PROJECT',
-                    statusLabel: 'ACTIVE',
+                    statusLabel: projStatus,
                     timeframe: projTimeframe.trim(),
                     metricBadge: '',
                     summary: projSummary.trim(),
@@ -1396,10 +1429,10 @@ function AdminLogModal() {
                     previewType: 'showcase',
                     previewSnippet: null,
                     repoUrl: projRepo.trim() || null,
-                    demoUrl: null,
+                    demoUrl: projDemo.trim() || null,
                     featured: false,
                     sortOrder: 50,
-                    published: true,
+                    published: projPublished,
                   }),
                 });
                 if (!res.ok) {
@@ -1410,6 +1443,7 @@ function AdminLogModal() {
                 setProjTitle('');
                 setProjSummary('');
                 setProjRepo('');
+                setProjDemo('');
                 setAdminModal(null);
                 showToast(`Created "${saved.title}" in PostgreSQL`);
                 router.push('/projects');
@@ -1420,7 +1454,7 @@ function AdminLogModal() {
                 setProjSaving(false);
               }
             }}
-            className="space-y-3.5 p-5"
+            className="space-y-3.5 overflow-y-auto p-5"
           >
             {projError && (
               <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
@@ -1440,56 +1474,119 @@ function AdminLogModal() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
-                <input
-                  type="text"
-                  value={projCategory}
-                  onChange={(e) => setProjCategory(e.target.value)}
-                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Tech Stack (comma-separated)</label>
-                <input
-                  type="text"
-                  value={projStack}
-                  onChange={(e) => setProjStack(e.target.value)}
-                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                />
-              </div>
-              <div>
                 <label className="mb-1 block text-[11px] font-medium text-muted">Timeframe</label>
                 <input
                   type="text"
                   value={projTimeframe}
                   onChange={(e) => setProjTimeframe(e.target.value)}
+                  placeholder="e.g., 2026 – Present"
                   className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
                 />
               </div>
             </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Status</label>
+              <div className="flex flex-wrap gap-1.5">
+                {['ACTIVE', 'IN PROGRESS', 'LIVE ON RENDER', 'COMPLETED', 'IDEA'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setProjStatus(st)}
+                    className={`rounded-md px-2.5 py-1 text-[10px] font-semibold transition ${
+                      projStatus === st
+                        ? 'bg-mastery text-obsidian'
+                        : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Category (pick or type custom)</label>
+              <div className="mb-1.5 flex flex-wrap gap-1">
+                {['BACKEND SYSTEM', 'FULL-STACK APP', 'OS SIMULATOR', 'AI / ML', 'DEVOPS / CI-CD'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setProjCategory(cat)}
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                      projCategory === cat
+                        ? 'bg-brand text-brandInk font-semibold'
+                        : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={projCategory}
+                onChange={(e) => setProjCategory(e.target.value)}
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Tech Stack (comma-separated)</label>
+              <input
+                type="text"
+                value={projStack}
+                onChange={(e) => setProjStack(e.target.value)}
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+
             <div>
               <label className="mb-1 block text-[11px] font-medium text-muted">Summary *</label>
               <textarea
                 required
-                rows={3}
+                rows={2}
                 value={projSummary}
                 onChange={(e) => setProjSummary(e.target.value)}
                 placeholder="Describe what the project solves, its architecture, and impact..."
                 className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">GitHub URL (optional)</label>
-              <input
-                type="text"
-                value={projRepo}
-                onChange={(e) => setProjRepo(e.target.value)}
-                placeholder="https://github.com/hkbharti/..."
-                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-              />
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">GitHub URL (optional)</label>
+                <input
+                  type="text"
+                  value={projRepo}
+                  onChange={(e) => setProjRepo(e.target.value)}
+                  placeholder="https://github.com/hkbharti/..."
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Live Demo URL (optional)</label>
+                <input
+                  type="text"
+                  value={projDemo}
+                  onChange={(e) => setProjDemo(e.target.value)}
+                  placeholder="https://...onrender.com"
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
             </div>
+
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 py-2 text-xs">
+              <span className="text-muted">
+                Visibility: <strong className="text-ink">{projPublished ? 'Public on Portfolio' : 'Private Draft'}</strong>
+              </span>
+              <input
+                type="checkbox"
+                checked={projPublished}
+                onChange={(e) => setProjPublished(e.target.checked)}
+                className="h-4 w-4 accent-brand"
+              />
+            </label>
             <div className="flex items-center justify-between pt-1">
               <Link
                 href="/projects"
@@ -1530,7 +1627,7 @@ function AdminLogModal() {
                   body: JSON.stringify({
                     slug: '',
                     title: dsaTitle.trim(),
-                    topic: dsaTopic,
+                    topic: dsaTopic.trim() || 'Engineering',
                     body: dsaApproach.trim(),
                     code: dsaJava.trim() || null,
                     pythonCode: null,
@@ -1538,7 +1635,11 @@ function AdminLogModal() {
                     timeComplexity: dsaTime.trim() || 'O(N)',
                     spaceComplexity: dsaSpace.trim() || 'O(1)',
                     edgeCases: '',
-                    published: true,
+                    tags: dsaTags
+                      .split(',')
+                      .map((t) => t.trim())
+                      .filter(Boolean),
+                    published: dsaPublished,
                   }),
                 });
                 if (!res.ok) {
@@ -1554,7 +1655,7 @@ function AdminLogModal() {
                 title: dsaTitle.trim(),
                 platform: 'PostgreSQL Vault',
                 difficulty: dsaDiff,
-                topic: dsaTopic,
+                topic: dsaTopic.trim() || 'Engineering',
                 timeComplexity: dsaTime.trim() || 'O(N)',
                 spaceComplexity: dsaSpace.trim() || 'O(1)',
                 publicSummary: dsaApproach.length > 110 ? dsaApproach.slice(0, 107) + '...' : dsaApproach,
@@ -1570,47 +1671,60 @@ function AdminLogModal() {
               });
               setDsaTitle('');
               setDsaApproach('');
+              setDsaJava('');
+              setDsaTags('');
               setAdminModal(null);
               router.push('/vault');
               router.refresh();
             }}
-            className="space-y-3.5 p-5"
+            className="space-y-3.5 overflow-y-auto p-5"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Problem / Topic Title *</label>
-                <input
-                  required
-                  type="text"
-                  value={dsaTitle}
-                  onChange={(e) => setDsaTitle(e.target.value)}
-                  placeholder="e.g., Dijkstra Shortest Path"
-                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                />
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Problem / Note Title *</label>
+              <input
+                required
+                type="text"
+                value={dsaTitle}
+                onChange={(e) => setDsaTitle(e.target.value)}
+                placeholder="e.g., Dijkstra Shortest Path or Spring Security Filter Chain"
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Topic / Domain (pick or type custom)</label>
+              <div className="mb-1.5 flex flex-wrap gap-1">
+                {[
+                  'Dynamic Programming',
+                  'Graphs',
+                  'Trees',
+                  'Sliding Window',
+                  'Binary Search',
+                  'DBMS & SQL',
+                  'System Design',
+                  'Java & Spring',
+                ].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setDsaTopic(t)}
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                      dsaTopic === t
+                        ? 'bg-brand text-brandInk font-semibold'
+                        : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
               </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Domain / Pattern</label>
-                <select
-                  value={dsaTopic}
-                  onChange={(e) => setDsaTopic(e.target.value)}
-                  className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                >
-                  {[
-                    'Dynamic Programming',
-                    'Graphs',
-                    'Trees',
-                    'Sliding Window',
-                    'Binary Search',
-                    'DBMS & SQL',
-                    'NLP & ML',
-                    'Java Concurrency',
-                  ].map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <input
+                type="text"
+                value={dsaTopic}
+                onChange={(e) => setDsaTopic(e.target.value)}
+                placeholder="Or type any custom topic..."
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+              />
             </div>
 
             <div className="grid grid-cols-3 gap-3">
@@ -1647,26 +1761,50 @@ function AdminLogModal() {
             </div>
 
             <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Tags (comma-separated, optional)</label>
+              <input
+                type="text"
+                value={dsaTags}
+                onChange={(e) => setDsaTags(e.target.value)}
+                placeholder="e.g., dp, java, interview, caching"
+                className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
               <label className="mb-1 block text-[11px] font-medium text-muted">Structured Intuition &amp; Notes *</label>
               <textarea
                 required
                 rows={2}
                 value={dsaApproach}
                 onChange={(e) => setDsaApproach(e.target.value)}
-                placeholder="Describe the invariant, complexity trade-offs, and key steps..."
+                placeholder="Supports Markdown & [[slug]] backlinks to other Vault notes..."
                 className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted">Java 21 Implementation</label>
+              <label className="mb-1 block text-[11px] font-medium text-muted">Code Implementation (optional)</label>
               <textarea
                 rows={3}
                 value={dsaJava}
                 onChange={(e) => setDsaJava(e.target.value)}
+                placeholder="Paste Java, Python, or SQL snippet (leave blank for pure notes)..."
                 className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
               />
             </div>
+
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 py-2 text-xs">
+              <span className="text-muted">
+                Visibility: <strong className="text-ink">{dsaPublished ? 'Published to Public Vault' : 'Private Draft'}</strong>
+              </span>
+              <input
+                type="checkbox"
+                checked={dsaPublished}
+                onChange={(e) => setDsaPublished(e.target.checked)}
+                className="h-4 w-4 accent-brand"
+              />
+            </label>
 
             <div className="flex items-center justify-end gap-2 pt-1">
               <button

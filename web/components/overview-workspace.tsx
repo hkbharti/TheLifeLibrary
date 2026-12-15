@@ -46,6 +46,7 @@ import type { ProjectItem } from '../lib/projects';
 import { UNAVAILABLE_GITHUB, type GitHubSnapshot } from '../lib/github';
 import { useHub } from './hub-provider';
 import CpuVisualizer from './cpu-visualizer';
+import { WeeklyReviewCard } from './weekly-review-card';
 
 const RADAR_DOMAINS = [
   { label: 'Graphs', topics: ['Graphs'] },
@@ -219,6 +220,9 @@ export default function OverviewWorkspace({
 
   return (
     <section className="animate-view space-y-6">
+      {/* OWNER-ONLY WEEKLY REVIEW & STREAKS AT RISK */}
+      <WeeklyReviewCard compact />
+
       {/* 1. UPGRADED 2-COLUMN BENTO HERO */}
       <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
         {/* Left Column (7 cols): Identity, Stack, CTAs & Contact */}
