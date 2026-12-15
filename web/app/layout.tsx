@@ -4,6 +4,7 @@ import { api, ownerSession } from '../lib/owner';
 import { getBooksForViewer, getHabitHeatmap, getHabitsForViewer } from '../lib/library';
 import { HubProvider } from '../components/hub-provider';
 import SiteHeader from '../components/site-header';
+import SiteFooter from '../components/site-footer';
 import HubModals from '../components/hub-modals';
 import './globals.css';
 
@@ -26,6 +27,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.HUB_WEB_URL || 'http://127.0.0.1:3000'),
   title: 'Hrishikesh Bharti — Java / Spring Boot / ML Portfolio & Knowledge Hub',
   description:
     'Software Developer specializing in Java, Spring Boot, CI/CD automation, and applied ML. Interactive portfolio, DSA vault, bookshelf, and consistency tracker.',
@@ -59,7 +61,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           }}
         />
       </head>
-      <body className="min-h-screen bg-obsidian text-ink selection:bg-brand/25 selection:text-ink">
+      <body className="flex min-h-screen flex-col bg-obsidian text-ink selection:bg-brand/25 selection:text-ink">
         <a
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-xs focus:text-ink"
           href="#content"
@@ -75,9 +77,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           initialHeatmap={initialHeatmap}
         >
           <SiteHeader />
-          <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
+          <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
             {children}
           </main>
+          <SiteFooter />
           <HubModals />
         </HubProvider>
       </body>
