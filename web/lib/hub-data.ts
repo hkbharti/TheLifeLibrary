@@ -58,11 +58,56 @@ export type BookItem = {
   linkedDsaIds: string[];
 };
 
+export type HabitTrackingType = 'duration' | 'check' | 'quit' | 'count';
+
+export type HabitIconName =
+  | 'code-2'
+  | 'book-open'
+  | 'dumbbell'
+  | 'server'
+  | 'shield'
+  | 'heart'
+  | 'flame'
+  | 'brain'
+  | 'moon'
+  | 'sparkles';
+
+export const HABIT_CATEGORY_PRESETS = [
+  'DSA',
+  'Reading',
+  'Fitness',
+  'Health & Quit',
+  'Mindfulness',
+  'Career',
+  'Hobbies',
+] as const;
+
+export const HABIT_MOODS = [
+  { key: 'Strong', label: '🔥 Strong' },
+  { key: 'Steady', label: '🙂 Steady' },
+  { key: 'Tough', label: '😅 Tough' },
+] as const;
+
+export const HABIT_ICON_OPTIONS: { value: HabitIconName; label: string }[] = [
+  { value: 'code-2', label: 'Code (DSA / Dev)' },
+  { value: 'book-open', label: 'Book (Reading)' },
+  { value: 'dumbbell', label: 'Fitness / Workout' },
+  { value: 'shield', label: 'Shield (Quit / Clean)' },
+  { value: 'heart', label: 'Health / Wellness' },
+  { value: 'flame', label: 'Flame (Daily Fire)' },
+  { value: 'brain', label: 'Mindfulness / Focus' },
+  { value: 'moon', label: 'Sleep / Evening' },
+  { value: 'server', label: 'Systems / Infra' },
+  { value: 'sparkles', label: 'General / Hobby' },
+];
+
 export type HabitSessionItem = {
   id: number;
   sessionDate: string;
   minutes: number;
   note: string;
+  mood?: string;
+  status?: 'done' | 'slip';
 };
 
 export type HabitTrack = {
@@ -70,12 +115,16 @@ export type HabitTrack = {
   id: string;
   name: string;
   category: string;
+  trackingType?: HabitTrackingType;
+  unitLabel?: string;
+  isPrivate?: boolean;
+  loggedToday?: boolean;
   streak: number;
   longestStreak?: number;
   weeklyTargetMins: number;
   weeklyActualMins: number;
   accentColor: string;
-  icon: 'code-2' | 'book-open' | 'dumbbell' | 'server';
+  icon: HabitIconName;
   lastSession: string;
 };
 

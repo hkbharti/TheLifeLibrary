@@ -23,6 +23,11 @@ import {
 import {
   ARCH_NODE_SPECS,
   ASCII_BLUEPRINT_FULL,
+  HABIT_CATEGORY_PRESETS,
+  HABIT_ICON_OPTIONS,
+  HABIT_MOODS,
+  type HabitIconName,
+  type HabitTrackingType,
 } from '../lib/hub-data';
 import type { SearchHit } from '../lib/search';
 import { useHub } from './hub-provider';
@@ -1087,19 +1092,43 @@ function AdminLogModal() {
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState('');
   const [newBookCategory, setNewBookCategory] = useState('Distributed Systems');
-  const [newBookTotalPages, setNewBookTotalPages] = useState(350);
+  const [newBookTotalPages, setNewBookTotalPages] = useState('350');
   const [newBookTakeaway, setNewBookTakeaway] = useState('');
   const [bookSaving, setBookSaving] = useState(false);
 
+  const isoOffset = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
   const [habitMode, setHabitMode] = useState<'session' | 'new'>('session');
   const [habitId, setHabitId] = useState(habits[0]?.id ?? 'habit-dsa');
-  const [habitMins, setHabitMins] = useState(30);
+  const [habitDate, setHabitDate] = useState(() => isoOffset(0));
+  const [habitAmount, setHabitAmount] = useState('30');
+  const [habitMood, setHabitMood] = useState<string>('');
+  const [habitStatus, setHabitStatus] = useState<'done' | 'slip'>('done');
   const [habitNote, setHabitNote] = useState('');
+
   const [newHabitName, setNewHabitName] = useState('');
-  const [newHabitCategory, setNewHabitCategory] = useState('DSA');
-  const [newHabitTarget, setNewHabitTarget] = useState(180);
-  const [newHabitIcon, setNewHabitIcon] = useState<'code-2' | 'book-open' | 'dumbbell' | 'server'>('code-2');
+  const [newHabitCategory, setNewHabitCategory] = useState('Fitness');
+  const [newHabitType, setNewHabitType] = useState<HabitTrackingType>('duration');
+  const [newHabitUnit, setNewHabitUnit] = useState('mins');
+  const [newHabitTarget, setNewHabitTarget] = useState('180');
+  const [newHabitIcon, setNewHabitIcon] = useState<HabitIconName>('code-2');
+  const [newHabitColor, setNewHabitColor] = useState('#10B981');
+  const [newHabitPrivate, setNewHabitPrivate] = useState(false);
   const [habitSaving, setHabitSaving] = useState(false);
+
+  const selectedHabit = habits.find((h) => h.id === habitId) ?? habits[0];
+  const selectedHabitType: HabitTrackingType = selectedHabit?.trackingType ?? 'duration';
+  const selectedHabitUnit = selectedHabit?.unitLabel ?? (selectedHabitType === 'count' ? 'reps' : 'mins');
+
+  useEffect(() => {
+    if (habits.length > 0 && !habits.some((h) => h.id === habitId)) {
+      setHabitId(habits[0].id);
+    }
+  }, [habits, habitId]);
 
   if (!adminModal || !isOwner) return null;
 
@@ -1110,7 +1139,7 @@ function AdminLogModal() {
         if (e.target === e.currentTarget) setAdminModal(null);
       }}
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
         <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
           <div className="flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-mastery/20 text-mastery">
@@ -1576,7 +1605,7 @@ function AdminLogModal() {
                     category: newBookCategory.trim() || 'Engineering',
                     status: 'Reading',
                     currentPage: 0,
-                    totalPages: newBookTotalPages || 300,
+                    totalPages: Math.max(1, parseInt(newBookTotalPages, 10) || 300),
                     rating: 5,
                     accentColor: '#6366F1',
                     publicTakeaway: newBookTakeaway.trim(),
@@ -1634,7 +1663,8 @@ function AdminLogModal() {
                       min={1}
                       max={3000}
                       value={newBookTotalPages}
-                      onChange={(e) => setNewBookTotalPages(parseInt(e.target.value, 10) || 300)}
+                      onChange={(e) => setNewBookTotalPages(e.target.value)}
+                      placeholder="300"
                       className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
                     />
                   </div>
@@ -1671,7 +1701,7 @@ function AdminLogModal() {
         )}
 
         {adminModal === 'habit' && (
-          <div className="space-y-4 p-5">
+          <div className="space-y-4 overflow-y-auto p-5">
             <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-hairline bg-obsidian p-1">
               <button
                 type="button"
@@ -1680,7 +1710,7 @@ function AdminLogModal() {
                   habitMode === 'session' ? 'bg-mastery text-obsidian' : 'text-muted hover:text-ink'
                 }`}
               >
-                Log Session
+                Log Entry
               </button>
               <button
                 type="button"
@@ -1697,51 +1727,204 @@ function AdminLogModal() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  if (!selectedHabit) return;
+                  const parsedAmount =
+                    selectedHabitType === 'check' || selectedHabitType === 'quit'
+                      ? habitStatus === 'slip'
+                        ? 0
+                        : 1
+                      : Math.max(1, parseInt(habitAmount, 10) || (selectedHabitType === 'count' ? 1 : 30));
                   setHabitSaving(true);
-                  const ok = await logHabitSession(habitId, habitMins, habitNote.trim() || undefined);
+                  const ok = await logHabitSession(selectedHabit.id, parsedAmount, habitNote.trim() || undefined, {
+                    sessionDate: habitDate,
+                    mood: habitMood,
+                    status: selectedHabitType === 'quit' ? habitStatus : 'done',
+                  });
                   setHabitSaving(false);
                   if (ok) {
                     setHabitNote('');
+                    setHabitMood('');
+                    setHabitStatus('done');
                     setAdminModal(null);
                   }
                 }}
                 className="space-y-3.5"
               >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                  <div className="sm:col-span-7">
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Habit / Activity Track</label>
+                    <select
+                      value={selectedHabit?.id ?? ''}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setHabitId(nextId);
+                        setHabitStatus('done');
+                        const next = habits.find((h) => h.id === nextId);
+                        if (next?.trackingType === 'count') setHabitAmount('1');
+                        else if (next?.trackingType === 'duration' || !next?.trackingType) setHabitAmount('30');
+                      }}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      {habits.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name} {h.isPrivate ? '🔒' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-5">
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-[11px] font-medium text-muted">Date</label>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setHabitDate(isoOffset(0))}
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                            habitDate === isoOffset(0)
+                              ? 'bg-brand/20 text-brand'
+                              : 'bg-obsidian text-muted hover:text-ink'
+                          }`}
+                        >
+                          Today
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHabitDate(isoOffset(-1))}
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                            habitDate === isoOffset(-1)
+                              ? 'bg-brand/20 text-brand'
+                              : 'bg-obsidian text-muted hover:text-ink'
+                          }`}
+                        >
+                          Yesterday
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="date"
+                      required
+                      value={habitDate}
+                      onChange={(e) => setHabitDate(e.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {selectedHabitType === 'quit' ? (
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-medium text-muted">How did this day go?</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setHabitStatus('done')}
+                        className={`rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
+                          habitStatus === 'done'
+                            ? 'border-mastery bg-mastery/15 text-mastery'
+                            : 'border-hairline bg-obsidian text-muted hover:text-ink'
+                        }`}
+                      >
+                        🛡️ Stayed Clean
+                        <span className="mt-0.5 block text-[10px] font-normal text-muted">
+                          Counts toward your clean-day streak
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHabitStatus('slip')}
+                        className={`rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
+                          habitStatus === 'slip'
+                            ? 'border-rose-500 bg-rose-500/15 text-rose-400'
+                            : 'border-hairline bg-obsidian text-muted hover:text-ink'
+                        }`}
+                      >
+                        ↻ Log a Slip
+                        <span className="mt-0.5 block text-[10px] font-normal text-muted">
+                          Honest reset • keeps best streak
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ) : selectedHabitType === 'check' ? (
+                  <div className="rounded-xl border border-mastery/30 bg-mastery/10 px-3.5 py-2.5 text-xs text-mastery">
+                    ✅ <strong>1-Tap Daily Check-In</strong> — no duration required. Just add an optional note or mood and save!
+                  </div>
+                ) : (
+                  <div>
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-medium text-muted">
+                        {selectedHabitType === 'count' ? `Amount (${selectedHabitUnit})` : 'Duration (Minutes)'}
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {(selectedHabitType === 'count' ? ['1', '5', '10', '20', '50'] : ['10', '15', '30', '45', '60', '90']).map(
+                          (preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setHabitAmount(preset)}
+                              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                                habitAmount === preset
+                                  ? 'bg-mastery text-obsidian'
+                                  : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                              }`}
+                            >
+                              {selectedHabitType === 'count' ? `+${preset}` : `${preset}m`}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={selectedHabitType === 'count' ? 10000 : 1440}
+                      required
+                      value={habitAmount}
+                      onChange={(e) => setHabitAmount(e.target.value)}
+                      placeholder={selectedHabitType === 'count' ? 'Enter count...' : 'Enter minutes...'}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                )}
+
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Habit / Activity Track</label>
-                  <select
-                    value={habitId}
-                    onChange={(e) => setHabitId(e.target.value)}
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                  >
-                    {habits.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name}
-                      </option>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">How did it feel? (optional)</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {HABIT_MOODS.map((m) => (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => setHabitMood((prev) => (prev === m.key ? '' : m.key))}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                          habitMood === m.key
+                            ? 'border-brand bg-brand/15 text-brand'
+                            : 'border-hairline bg-obsidian text-muted hover:text-ink'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
                     ))}
-                  </select>
+                  </div>
                 </div>
+
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Duration (Minutes)</label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={600}
-                    value={habitMins}
-                    onChange={(e) => setHabitMins(parseInt(e.target.value, 10) || 30)}
-                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Session Note</label>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Note / Reflection (optional)</label>
                   <input
                     type="text"
                     value={habitNote}
                     onChange={(e) => setHabitNote(e.target.value)}
-                    placeholder="e.g., Completed 2 DP problems + reviewed SQL execution plans"
+                    placeholder={
+                      selectedHabitType === 'quit'
+                        ? habitStatus === 'slip'
+                          ? 'What triggered the slip? (helps you spot patterns)'
+                          : 'e.g., Skipped evening craving with a walk'
+                        : 'e.g., Completed 2 DP problems or 45m push-pull workout'
+                    }
                     className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
                   />
                 </div>
+
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
@@ -1753,9 +1936,21 @@ function AdminLogModal() {
                   <button
                     type="submit"
                     disabled={habitSaving}
-                    className="rounded-lg bg-mastery px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90 disabled:opacity-60"
+                    className={`rounded-lg px-4 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                      selectedHabitType === 'quit' && habitStatus === 'slip'
+                        ? 'bg-rose-500 text-white hover:bg-rose-600'
+                        : 'bg-mastery text-obsidian hover:opacity-90'
+                    }`}
                   >
-                    {habitSaving ? 'Saving...' : 'Log Session & Bump Streak'}
+                    {habitSaving
+                      ? 'Saving...'
+                      : selectedHabitType === 'quit'
+                        ? habitStatus === 'slip'
+                          ? 'Record Slip & Reset'
+                          : 'Log Clean Day 🛡️'
+                        : selectedHabitType === 'check'
+                          ? 'Mark Done ✓'
+                          : 'Log Session & Bump Streak'}
                   </button>
                 </div>
               </form>
@@ -1764,12 +1959,26 @@ function AdminLogModal() {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!newHabitName.trim()) return;
+                  const defaultGoal =
+                    newHabitType === 'check' || newHabitType === 'quit' ? 7 : newHabitType === 'count' ? 50 : 180;
+                  const parsedTarget = Math.max(1, parseInt(newHabitTarget, 10) || defaultGoal);
                   setHabitSaving(true);
                   const ok = await createHabit({
                     name: newHabitName.trim(),
-                    category: newHabitCategory,
-                    weeklyTargetMins: newHabitTarget || 180,
-                    accentColor: '#10B981',
+                    category: newHabitCategory.trim() || 'Personal',
+                    trackingType: newHabitType,
+                    unitLabel:
+                      newHabitType === 'duration'
+                        ? 'mins'
+                        : newHabitType === 'count'
+                          ? newHabitUnit.trim() || 'reps'
+                          : 'days',
+                    isPrivate: newHabitPrivate,
+                    weeklyTargetMins:
+                      newHabitType === 'check' || newHabitType === 'quit'
+                        ? Math.min(7, parsedTarget)
+                        : parsedTarget,
+                    accentColor: newHabitColor,
                     icon: newHabitIcon,
                   });
                   setHabitSaving(false);
@@ -1779,7 +1988,7 @@ function AdminLogModal() {
                     router.push('/habits');
                   }
                 }}
-                className="space-y-3"
+                className="space-y-3.5"
               >
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-muted">Habit Name *</label>
@@ -1788,50 +1997,153 @@ function AdminLogModal() {
                     type="text"
                     value={newHabitName}
                     onChange={(e) => setNewHabitName(e.target.value)}
-                    placeholder="e.g., Morning System Design Sketching"
+                    placeholder="e.g., Stop Smoking, Morning Workout, LeetCode Daily"
                     className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-muted">Category</label>
-                    <select
-                      value={newHabitCategory}
-                      onChange={(e) => setNewHabitCategory(e.target.value)}
-                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
-                    >
-                      <option value="DSA">DSA</option>
-                      <option value="Reading">Reading</option>
-                      <option value="Hobbies">Hobbies</option>
-                    </select>
+
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-medium text-muted">Tracking Style</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['duration', '⏱️ Time (Minutes)', 'Coding, Reading, Running', 'mins', '180', 'code-2', false],
+                        ['check', '✅ Daily Check-In', 'Workout, Vitamins, Sleep', 'days', '5', 'dumbbell', false],
+                        ['quit', '🛡️ Quit / Clean Streak', 'Stop Smoking, No Sugar', 'days', '7', 'shield', true],
+                        ['count', '🔢 Count / Reps', 'Pushups, Water, Problems', 'reps', '50', 'flame', false],
+                      ] as const
+                    ).map(([type, title, desc, defUnit, defTarget, defIcon, defPriv]) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => {
+                          setNewHabitType(type);
+                          setNewHabitUnit(defUnit);
+                          setNewHabitTarget(defTarget);
+                          setNewHabitIcon(defIcon);
+                          setNewHabitPrivate(defPriv);
+                          if (type === 'quit') setNewHabitCategory('Health & Quit');
+                          else if (type === 'check') setNewHabitCategory('Fitness');
+                        }}
+                        className={`rounded-xl border px-3 py-2 text-left transition ${
+                          newHabitType === type
+                            ? 'border-mastery bg-mastery/10 text-ink'
+                            : 'border-hairline bg-obsidian text-muted hover:text-ink'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold">{title}</div>
+                        <div className="text-[10px] text-muted">{desc}</div>
+                      </button>
+                    ))}
                   </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Category (pick or type any)</label>
+                  <div className="mb-1.5 flex flex-wrap gap-1">
+                    {HABIT_CATEGORY_PRESETS.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setNewHabitCategory(cat)}
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                          newHabitCategory === cat
+                            ? 'bg-brand text-brandInk font-semibold'
+                            : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={newHabitCategory}
+                    onChange={(e) => setNewHabitCategory(e.target.value)}
+                    placeholder="Or type your own category..."
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-[11px] font-medium text-muted">Weekly Target (m)</label>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">
+                      {newHabitType === 'check' || newHabitType === 'quit'
+                        ? 'Weekly Goal (days)'
+                        : newHabitType === 'count'
+                          ? `Weekly Goal (${newHabitUnit || 'reps'})`
+                          : 'Weekly Goal (mins)'}
+                    </label>
                     <input
                       type="number"
-                      min={15}
-                      max={3000}
+                      inputMode="numeric"
+                      min={1}
+                      max={newHabitType === 'check' || newHabitType === 'quit' ? 7 : 10000}
                       value={newHabitTarget}
-                      onChange={(e) => setNewHabitTarget(parseInt(e.target.value, 10) || 180)}
+                      onChange={(e) => setNewHabitTarget(e.target.value)}
                       className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
                     />
                   </div>
+                  {newHabitType === 'count' && (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">Unit Label</label>
+                      <input
+                        type="text"
+                        value={newHabitUnit}
+                        onChange={(e) => setNewHabitUnit(e.target.value)}
+                        placeholder="reps, glasses, km..."
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-muted">Icon</label>
                     <select
                       value={newHabitIcon}
-                      onChange={(e) =>
-                        setNewHabitIcon(e.target.value as 'code-2' | 'book-open' | 'dumbbell' | 'server')
-                      }
+                      onChange={(e) => setNewHabitIcon(e.target.value as HabitIconName)}
                       className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
                     >
-                      <option value="code-2">Code</option>
-                      <option value="book-open">Book</option>
-                      <option value="dumbbell">Fitness</option>
-                      <option value="server">Systems</option>
+                      {HABIT_ICON_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
+                  <div className={newHabitType === 'count' ? 'col-span-2 sm:col-span-3' : ''}>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Accent Color</label>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      {['#10B981', '#6366F1', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setNewHabitColor(c)}
+                          className={`h-6 w-6 rounded-full border-2 transition ${
+                            newHabitColor === c ? 'scale-110 border-white' : 'border-transparent opacity-75 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: c }}
+                          aria-label={`Color ${c}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 </div>
+
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 py-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-ink">🔒 Private (Owner-Only)</div>
+                    <div className="text-[10px] text-muted">
+                      Hide this habit &amp; its logs from public visitors (great for personal goals like Stop Smoking)
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={newHabitPrivate}
+                    onChange={(e) => setNewHabitPrivate(e.target.checked)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                </label>
+
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
                     type="button"

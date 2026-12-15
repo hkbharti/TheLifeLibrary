@@ -162,6 +162,49 @@ class BooksAndHabitsTest {
             assertEquals(200, deletedSession.statusCode());
 
             assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + habitDbId, "owner-sub", null).statusCode());
+
+            // 5. Flexible quit + private habit ("Stop Smoking"): hidden from public, supports clean days + slips
+            String quitHabitJson = """
+                {
+                  "name": "Stop Smoking",
+                  "category": "Health & Quit",
+                  "trackingType": "quit",
+                  "unitLabel": "days",
+                  "isPrivate": true,
+                  "weeklyTargetMins": 7,
+                  "accentColor": "#10B981",
+                  "icon": "shield"
+                }
+                """;
+            var createdQuit = request(client, "POST", root + "/api/owner/habits", "owner-sub", quitHabitJson);
+            assertEquals(201, createdQuit.statusCode());
+            assertTrue(createdQuit.body().contains("\"trackingType\":\"quit\""));
+            assertTrue(createdQuit.body().contains("\"isPrivate\":true"));
+            long quitId = Long.parseLong(createdQuit.body().replaceFirst(".*\"dbId\":(\\d+).*", "$1"));
+
+            // Must NOT leak into public habits list
+            var pubAfterQuit = request(client, "GET", root + "/api/public/habits", null, null);
+            assertEquals(200, pubAfterQuit.statusCode());
+            assertFalse(pubAfterQuit.body().contains("Stop Smoking"));
+
+            // Log clean yesterday + clean today
+            var cleanYesterday = request(client, "POST", root + "/api/owner/habits/" + quitId + "/sessions", "owner-sub",
+                "{\"sessionDate\":\"" + yesterday + "\",\"note\":\"Zero cravings\",\"mood\":\"Strong\",\"status\":\"done\"}");
+            assertEquals(201, cleanYesterday.statusCode());
+            var cleanToday = request(client, "POST", root + "/api/owner/habits/" + quitId + "/sessions", "owner-sub",
+                "{\"sessionDate\":\"" + today + "\",\"note\":\"Stayed smoke-free\",\"mood\":\"Strong\",\"status\":\"done\"}");
+            assertEquals(201, cleanToday.statusCode());
+            assertTrue(cleanToday.body().contains("\"streak\":2"));
+            assertTrue(cleanToday.body().contains("\"loggedToday\":true"));
+
+            // Log a slip today -> current streak resets to 0 cleanly
+            var slipToday = request(client, "POST", root + "/api/owner/habits/" + quitId + "/sessions", "owner-sub",
+                "{\"sessionDate\":\"" + today + "\",\"minutes\":0,\"note\":\"Stress trigger after meeting\",\"mood\":\"Tough\",\"status\":\"slip\"}");
+            assertEquals(201, slipToday.statusCode());
+            assertTrue(slipToday.body().contains("\"loggedToday\":false"));
+            assertTrue(slipToday.body().contains("\"streak\":0"));
+
+            assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + quitId, "owner-sub", null).statusCode());
         }
     }
 

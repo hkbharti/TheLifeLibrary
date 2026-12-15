@@ -33,9 +33,18 @@ export type NewBookInput = {
 export type NewHabitInput = {
   name: string;
   category: string;
+  trackingType?: HabitTrack['trackingType'];
+  unitLabel?: string;
+  isPrivate?: boolean;
   weeklyTargetMins: number;
   accentColor: string;
   icon: HabitTrack['icon'];
+};
+
+export type LogHabitOptions = {
+  sessionDate?: string;
+  mood?: string;
+  status?: 'done' | 'slip';
 };
 
 type HubContextValue = {
@@ -74,7 +83,7 @@ type HubContextValue = {
   createHabit: (input: NewHabitInput) => Promise<boolean>;
   updateHabit: (habit: HabitTrack, input: NewHabitInput) => Promise<boolean>;
   deleteHabit: (habit: HabitTrack) => Promise<void>;
-  logHabitSession: (habitId: string, mins: number, customNote?: string) => Promise<boolean>;
+  logHabitSession: (habitId: string, mins: number, customNote?: string, opts?: LogHabitOptions) => Promise<boolean>;
 
   briefOpen: boolean;
   setBriefOpen: (open: boolean) => void;
@@ -563,35 +572,70 @@ export function HubProvider({
   );
 
   const logHabitSession = useCallback(
-    async (habitId: string, mins: number, customNote?: string): Promise<boolean> => {
+    async (habitId: string, mins: number, customNote?: string, opts?: LogHabitOptions): Promise<boolean> => {
       if (!isOwner) return false;
       const target = habits.find((h) => h.id === habitId);
       if (!target) return false;
+
+      const mode = target.trackingType ?? 'duration';
+      const unit = target.unitLabel ?? (mode === 'duration' ? 'mins' : mode === 'count' ? 'reps' : 'days');
+      const status = opts?.status ?? 'done';
+      const mood = opts?.mood ?? '';
+      const sessionDate = opts?.sessionDate;
 
       if (target.dbId) {
         try {
           const res = await fetch(`/api/owner/habits/${target.dbId}/sessions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ minutes: mins, note: customNote || '' }),
+            body: JSON.stringify({
+              minutes: status === 'slip' ? 0 : mins,
+              note: customNote || '',
+              sessionDate: sessionDate || undefined,
+              mood,
+              status,
+            }),
           });
           if (!res.ok) {
             showToast(`Failed to log session (${res.status})`);
             return false;
           }
           const updated = (await res.json()) as HabitTrack;
+          const prevLongest = target.longestStreak ?? target.streak;
           setHabits((prev) => prev.map((h) => (h.id === habitId ? updated : h)));
-          setHeatmapData((prev) => {
-            if (prev.length === 0) return prev;
-            const copy = [...prev];
-            const today = { ...copy[copy.length - 1] };
-            if (target.category === 'DSA') today.dsa += mins;
-            else if (target.category === 'Reading') today.reading += mins;
-            else today.hobbies += mins;
-            copy[copy.length - 1] = today;
-            return copy;
-          });
-          showToast(`Saved +${mins}m for "${updated.name}" (${updated.streak}-day streak!)`);
+
+          if (status === 'done') {
+            const heatMins = mode === 'duration' ? mins : 20;
+            const targetDate = sessionDate || new Date().toISOString().slice(0, 10);
+            setHeatmapData((prev) =>
+              prev.map((day) => {
+                if (day.date !== targetDate) return day;
+                const copy = { ...day };
+                const cat = target.category.trim().toLowerCase();
+                if (cat === 'reading') copy.reading += heatMins;
+                else if (cat === 'dsa' || cat === 'backend & java' || cat === 'system design' || cat === 'career') {
+                  copy.dsa += heatMins;
+                } else {
+                  copy.hobbies += heatMins;
+                }
+                return copy;
+              })
+            );
+          }
+
+          if (status === 'slip') {
+            showToast(`Logged slip for "${updated.name}". Fresh start tomorrow — longest streak (${updated.longestStreak ?? prevLongest}d) saved.`);
+          } else if (updated.streak > prevLongest && updated.streak >= 2) {
+            showToast(`🏆 New Personal Best! "${updated.name}" hit a ${updated.streak}-day streak!`);
+          } else if (mode === 'quit') {
+            showToast(`🛡️ Clean day logged for "${updated.name}" (${updated.streak}d smoke/habit-free!)`);
+          } else if (mode === 'check') {
+            showToast(`✅ Checked off "${updated.name}" (${updated.streak}d streak!)`);
+          } else if (mode === 'count') {
+            showToast(`Logged +${mins} ${unit} for "${updated.name}" (${updated.streak}d streak!)`);
+          } else {
+            showToast(`Saved +${mins}m for "${updated.name}" (${updated.streak}d streak!)`);
+          }
           router.refresh();
           return true;
         } catch {
@@ -603,11 +647,11 @@ export function HubProvider({
       setHabits((prev) =>
         prev.map((h) =>
           h.id === habitId
-            ? { ...h, weeklyActualMins: h.weeklyActualMins + mins, streak: h.streak + 1, lastSession: customNote || h.lastSession }
+            ? { ...h, weeklyActualMins: h.weeklyActualMins + mins, streak: h.streak + 1, loggedToday: true, lastSession: customNote || h.lastSession }
             : h
         )
       );
-      showToast(`Logged +${mins}m for "${target.name}"`);
+      showToast(`Logged for "${target.name}"`);
       return true;
     },
     [habits, isOwner, router, showToast]

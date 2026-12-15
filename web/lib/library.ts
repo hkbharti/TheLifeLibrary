@@ -80,9 +80,24 @@ export async function getHabitsForViewer(isOwner: boolean): Promise<HabitTrack[]
   return INITIAL_HABITS;
 }
 
-export async function getHabitHeatmap(): Promise<HeatmapDay[]> {
+export async function getHabitHeatmap(isOwner = false): Promise<HeatmapDay[]> {
   if (!api) return emptyHeatmap364();
   try {
+    if (isOwner) {
+      const session = (await cookies()).get('HUBSESSION');
+      if (session) {
+        const res = await fetch(`${api}/api/owner/habits/heatmap`, {
+          headers: { Cookie: 'HUBSESSION=' + encodeURIComponent(session.value) },
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) return data as HeatmapDay[];
+        }
+      }
+    }
     const res = await fetch(`${api}/api/public/habits/heatmap`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),

@@ -44,7 +44,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const [initialBooks, initialHabits, initialHeatmap] = await Promise.all([
     getBooksForViewer(isOwner),
     getHabitsForViewer(isOwner),
-    getHabitHeatmap(),
+    getHabitHeatmap(isOwner),
   ]);
 
   return (

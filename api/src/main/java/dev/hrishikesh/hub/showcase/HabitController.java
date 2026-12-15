@@ -18,7 +18,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class HabitController {
     private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
-    private static final List<String> ALLOWED_ICONS = List.of("code-2", "book-open", "dumbbell", "server");
+    private static final List<String> ALLOWED_ICONS = List.of(
+        "code-2", "book-open", "dumbbell", "server",
+        "shield", "heart", "flame", "brain", "moon", "sparkles"
+    );
+    private static final List<String> ALLOWED_TRACKING_TYPES = List.of("duration", "check", "quit", "count");
 
     private final JdbcClient jdbc;
 
@@ -31,6 +35,9 @@ public class HabitController {
         String slug,
         String name,
         String category,
+        String trackingType,
+        String unitLabel,
+        boolean isPrivate,
         int streak,
         int weeklyTargetMins,
         int weeklyActualMins,
@@ -44,6 +51,10 @@ public class HabitController {
         String id,
         String name,
         String category,
+        String trackingType,
+        String unitLabel,
+        boolean isPrivate,
+        boolean loggedToday,
         int streak,
         int longestStreak,
         int weeklyTargetMins,
@@ -53,9 +64,9 @@ public class HabitController {
         String lastSession
     ) {}
 
-    public record HabitSessionDto(long id, String sessionDate, int minutes, String note) {}
+    public record HabitSessionDto(long id, String sessionDate, int minutes, String note, String mood, String status) {}
 
-    private record HabitSessionRow(long id, LocalDate sessionDate, int minutes, String note) {}
+    private record HabitSessionRow(long id, LocalDate sessionDate, int minutes, String note, String mood, String status) {}
 
     private record HabitDateRow(long habitId, LocalDate sessionDate) {}
 
@@ -63,27 +74,45 @@ public class HabitController {
         String slug,
         String name,
         String category,
+        String trackingType,
+        String unitLabel,
+        Boolean isPrivate,
         Integer weeklyTargetMins,
         String accentColor,
         String icon
     ) {}
 
-    public record SessionRequest(Integer minutes, String note, String sessionDate) {}
+    public record SessionRequest(Integer minutes, String note, String sessionDate, String mood, String status) {}
 
     public record HeatmapDayDto(String date, int dsa, int reading, int hobbies) {}
 
     private record DailyCategoryRow(LocalDate sessionDate, String category, int totalMins) {}
 
     @GetMapping("/api/public/habits/heatmap")
-    public List<HeatmapDayDto> heatmap() {
+    public List<HeatmapDayDto> publicHeatmap() {
+        return loadHeatmap(false);
+    }
+
+    @GetMapping("/api/owner/habits/heatmap")
+    public List<HeatmapDayDto> ownerHeatmap() {
+        return loadHeatmap(true);
+    }
+
+    private List<HeatmapDayDto> loadHeatmap(boolean includePrivate) {
         LocalDate today = LocalDate.now();
         LocalDate start = today.minusDays(363);
 
+        String privacyClause = includePrivate ? "" : "AND h.is_private = false\n";
         List<DailyCategoryRow> rows = jdbc.sql("""
-            SELECT s.session_date, h.category, SUM(s.minutes)::int AS total_mins
+            SELECT s.session_date,
+                   h.category,
+                   SUM(CASE WHEN h.tracking_type = 'duration' THEN s.minutes ELSE 20 END)::int AS total_mins
             FROM habit_session s
             JOIN habit_track h ON h.id = s.habit_id
-            WHERE s.session_date >= :start AND s.session_date <= :end
+            WHERE s.session_date >= :start
+              AND s.session_date <= :end
+              AND s.status = 'done'
+            """ + privacyClause + """
             GROUP BY s.session_date, h.category
             """)
             .param("start", start)
@@ -97,10 +126,10 @@ public class HabitController {
             String cat = r.category() == null ? "" : r.category().trim().toLowerCase(Locale.ROOT);
             if ("reading".equals(cat)) {
                 buckets[1] += r.totalMins();
-            } else if ("hobbies".equals(cat) || "fitness".equals(cat)) {
-                buckets[2] += r.totalMins();
-            } else {
+            } else if ("dsa".equals(cat) || "backend & java".equals(cat) || "system design".equals(cat) || "career".equals(cat)) {
                 buckets[0] += r.totalMins();
+            } else {
+                buckets[2] += r.totalMins();
             }
         }
 
@@ -130,18 +159,21 @@ public class HabitController {
         try {
             HabitRow row = jdbc.sql("""
                 INSERT INTO habit_track (
-                    slug, name, category, streak, weekly_target_mins,
-                    weekly_actual_mins, accent_color, icon, last_session, updated_at
+                    slug, name, category, tracking_type, unit_label, is_private,
+                    streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session, updated_at
                 ) VALUES (
-                    :slug, :name, :category, 0, :weeklyTargetMins,
-                    0, :accentColor, :icon, '', CURRENT_TIMESTAMP
+                    :slug, :name, :category, :trackingType, :unitLabel, :isPrivate,
+                    0, :weeklyTargetMins, 0, :accentColor, :icon, '', CURRENT_TIMESTAMP
                 )
-                RETURNING id, slug, name, category, streak, weekly_target_mins,
-                          weekly_actual_mins, accent_color, icon, last_session
+                RETURNING id, slug, name, category, tracking_type, unit_label, is_private,
+                          streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session
                 """)
                 .param("slug", v.slug)
                 .param("name", v.name)
                 .param("category", v.category)
+                .param("trackingType", v.trackingType)
+                .param("unitLabel", v.unitLabel)
+                .param("isPrivate", v.isPrivate)
                 .param("weeklyTargetMins", v.weeklyTargetMins)
                 .param("accentColor", v.accentColor)
                 .param("icon", v.icon)
@@ -162,25 +194,31 @@ public class HabitController {
                     slug = :slug,
                     name = :name,
                     category = :category,
+                    tracking_type = :trackingType,
+                    unit_label = :unitLabel,
+                    is_private = :isPrivate,
                     weekly_target_mins = :weeklyTargetMins,
                     accent_color = :accentColor,
                     icon = :icon,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = :id
-                RETURNING id, slug, name, category, streak, weekly_target_mins,
-                          weekly_actual_mins, accent_color, icon, last_session
+                RETURNING id, slug, name, category, tracking_type, unit_label, is_private,
+                          streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session
                 """)
                 .param("id", id)
                 .param("slug", v.slug)
                 .param("name", v.name)
                 .param("category", v.category)
+                .param("trackingType", v.trackingType)
+                .param("unitLabel", v.unitLabel)
+                .param("isPrivate", v.isPrivate)
                 .param("weeklyTargetMins", v.weeklyTargetMins)
                 .param("accentColor", v.accentColor)
                 .param("icon", v.icon)
                 .query(HabitRow.class)
                 .optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            return toResponse(row, true);
+            return toResponse(recomputeHabitMetrics(row.id(), row.lastSession()), true);
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A habit with this slug already exists");
         }
@@ -189,23 +227,9 @@ public class HabitController {
     @PostMapping("/api/owner/habits/{id}/sessions")
     @ResponseStatus(HttpStatus.CREATED)
     public HabitResponse logSession(@PathVariable long id, @RequestBody SessionRequest req) {
-        int mins = req != null && req.minutes() != null ? req.minutes() : 30;
-        if (mins <= 0 || mins > 600) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minutes must be between 1 and 600");
-        }
-        String note = req != null ? trim(req.note()) : "";
-        LocalDate date = LocalDate.now();
-        if (req != null && !trim(req.sessionDate()).isEmpty()) {
-            try {
-                date = LocalDate.parse(trim(req.sessionDate()));
-            } catch (Exception ex) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sessionDate");
-            }
-        }
-
         HabitRow existing = jdbc.sql("""
-            SELECT id, slug, name, category, streak, weekly_target_mins,
-                   weekly_actual_mins, accent_color, icon, last_session
+            SELECT id, slug, name, category, tracking_type, unit_label, is_private,
+                   streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session
             FROM habit_track WHERE id = :id
             """)
             .param("id", id)
@@ -213,14 +237,23 @@ public class HabitController {
             .optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
+        String status = normalizeStatus(req != null ? req.status() : null);
+        int amount = validateSessionAmount(existing.trackingType(), status, req != null ? req.minutes() : null);
+        String note = req != null ? trim(req.note()) : "";
+        String mood = req != null ? trim(req.mood()) : "";
+        if (mood.length() > 32) mood = mood.substring(0, 32);
+        LocalDate date = parseDateOrToday(req != null ? req.sessionDate() : null);
+
         jdbc.sql("""
-            INSERT INTO habit_session (habit_id, session_date, minutes, note)
-            VALUES (:habitId, :sessionDate, :minutes, :note)
+            INSERT INTO habit_session (habit_id, session_date, minutes, note, mood, status)
+            VALUES (:habitId, :sessionDate, :minutes, :note, :mood, :status)
             """)
             .param("habitId", existing.id())
             .param("sessionDate", date)
-            .param("minutes", mins)
+            .param("minutes", amount)
             .param("note", note)
+            .param("mood", mood)
+            .param("status", status)
             .update();
 
         return toResponse(recomputeHabitMetrics(existing.id(), note.isEmpty() ? existing.lastSession() : note), true);
@@ -235,17 +268,17 @@ public class HabitController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         return jdbc.sql("""
-            SELECT id, session_date, minutes, note
+            SELECT id, session_date, minutes, note, mood, status
             FROM habit_session
             WHERE habit_id = :habitId
             ORDER BY session_date DESC, id DESC
-            LIMIT 30
+            LIMIT 40
             """)
             .param("habitId", id)
             .query(HabitSessionRow.class)
             .list()
             .stream()
-            .map(r -> new HabitSessionDto(r.id(), r.sessionDate().toString(), r.minutes(), r.note()))
+            .map(r -> new HabitSessionDto(r.id(), r.sessionDate().toString(), r.minutes(), r.note(), r.mood(), r.status()))
             .toList();
     }
 
@@ -255,28 +288,33 @@ public class HabitController {
         @PathVariable long sessionId,
         @RequestBody SessionRequest req
     ) {
-        int mins = req != null && req.minutes() != null ? req.minutes() : 30;
-        if (mins <= 0 || mins > 600) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minutes must be between 1 and 600");
-        }
-        LocalDate date = LocalDate.now();
-        if (req != null && !trim(req.sessionDate()).isEmpty()) {
-            try {
-                date = LocalDate.parse(trim(req.sessionDate()));
-            } catch (Exception ex) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sessionDate");
-            }
-        }
+        HabitRow existing = jdbc.sql("""
+            SELECT id, slug, name, category, tracking_type, unit_label, is_private,
+                   streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session
+            FROM habit_track WHERE id = :id
+            """)
+            .param("id", id)
+            .query(HabitRow.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        String status = normalizeStatus(req != null ? req.status() : null);
+        int amount = validateSessionAmount(existing.trackingType(), status, req != null ? req.minutes() : null);
+        LocalDate date = parseDateOrToday(req != null ? req.sessionDate() : null);
         String note = req != null ? trim(req.note()) : "";
+        String mood = req != null ? trim(req.mood()) : "";
+        if (mood.length() > 32) mood = mood.substring(0, 32);
 
         int updatedRows = jdbc.sql("""
             UPDATE habit_session
-            SET session_date = :sessionDate, minutes = :minutes, note = :note
+            SET session_date = :sessionDate, minutes = :minutes, note = :note, mood = :mood, status = :status
             WHERE id = :sessionId AND habit_id = :habitId
             """)
             .param("sessionDate", date)
-            .param("minutes", mins)
+            .param("minutes", amount)
             .param("note", note)
+            .param("mood", mood)
+            .param("status", status)
             .param("sessionId", sessionId)
             .param("habitId", id)
             .update();
@@ -300,16 +338,42 @@ public class HabitController {
 
     private HabitRow recomputeHabitMetrics(long habitId, String fallbackLastSession) {
         LocalDate today = LocalDate.now();
-        int computedStreak = computeTrueStreak(habitId, today);
-        int weeklyMins = jdbc.sql("""
-            SELECT COALESCE(SUM(minutes), 0)::int
-            FROM habit_session
-            WHERE habit_id = :habitId AND session_date >= :weekStart
-            """)
-            .param("habitId", habitId)
-            .param("weekStart", today.minusDays(6))
-            .query(Integer.class)
+        String trackingType = jdbc.sql("SELECT tracking_type FROM habit_track WHERE id = :id")
+            .param("id", habitId)
+            .query(String.class)
             .single();
+
+        int computedStreak = computeTrueStreak(habitId, today);
+        int weeklyActual;
+        if ("check".equals(trackingType) || "quit".equals(trackingType)) {
+            weeklyActual = jdbc.sql("""
+                SELECT COUNT(DISTINCT session_date)::int
+                FROM habit_session
+                WHERE habit_id = :habitId
+                  AND session_date >= :weekStart
+                  AND status = 'done'
+                  AND session_date NOT IN (
+                      SELECT session_date FROM habit_session
+                      WHERE habit_id = :habitId AND status = 'slip'
+                  )
+                """)
+                .param("habitId", habitId)
+                .param("weekStart", today.minusDays(6))
+                .query(Integer.class)
+                .single();
+        } else {
+            weeklyActual = jdbc.sql("""
+                SELECT COALESCE(SUM(minutes), 0)::int
+                FROM habit_session
+                WHERE habit_id = :habitId
+                  AND session_date >= :weekStart
+                  AND status = 'done'
+                """)
+                .param("habitId", habitId)
+                .param("weekStart", today.minusDays(6))
+                .query(Integer.class)
+                .single();
+        }
 
         String latestNote = jdbc.sql("""
             SELECT note FROM habit_session
@@ -329,11 +393,11 @@ public class HabitController {
                 last_session = :lastSession,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = :id
-            RETURNING id, slug, name, category, streak, weekly_target_mins,
-                      weekly_actual_mins, accent_color, icon, last_session
+            RETURNING id, slug, name, category, tracking_type, unit_label, is_private,
+                      streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session
             """)
             .param("id", habitId)
-            .param("weeklyMins", weeklyMins)
+            .param("weeklyMins", weeklyActual)
             .param("streak", computedStreak)
             .param("lastSession", latestNote)
             .query(HabitRow.class)
@@ -356,10 +420,28 @@ public class HabitController {
     }
 
     private int computeTrueStreak(long habitId, LocalDate today) {
+        boolean slippedToday = Boolean.TRUE.equals(jdbc.sql("""
+            SELECT EXISTS(
+                SELECT 1 FROM habit_session
+                WHERE habit_id = :habitId AND session_date = :today AND status = 'slip'
+            )
+            """)
+            .param("habitId", habitId)
+            .param("today", today)
+            .query(Boolean.class)
+            .single());
+        if (slippedToday) return 0;
+
         List<LocalDate> dates = jdbc.sql("""
             SELECT DISTINCT session_date
             FROM habit_session
-            WHERE habit_id = :habitId AND session_date <= :today
+            WHERE habit_id = :habitId
+              AND session_date <= :today
+              AND status = 'done'
+              AND session_date NOT IN (
+                  SELECT session_date FROM habit_session
+                  WHERE habit_id = :habitId AND status = 'slip'
+              )
             ORDER BY session_date DESC
             """)
             .param("habitId", habitId)
@@ -392,19 +474,33 @@ public class HabitController {
     }
 
     private List<HabitResponse> loadHabits(boolean includePrivateJournal) {
-        List<HabitRow> rows = jdbc.sql("""
-            SELECT id, slug, name, category, streak, weekly_target_mins,
-                   weekly_actual_mins, accent_color, icon, last_session
-            FROM habit_track
-            ORDER BY id ASC
-            """)
-            .query(HabitRow.class)
-            .list();
+        String sql = includePrivateJournal
+            ? """
+              SELECT id, slug, name, category, tracking_type, unit_label, is_private,
+                     streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session
+              FROM habit_track
+              ORDER BY id ASC
+              """
+            : """
+              SELECT id, slug, name, category, tracking_type, unit_label, is_private,
+                     streak, weekly_target_mins, weekly_actual_mins, accent_color, icon, last_session
+              FROM habit_track
+              WHERE is_private = false
+              ORDER BY id ASC
+              """;
+        List<HabitRow> rows = jdbc.sql(sql).query(HabitRow.class).list();
 
         List<HabitDateRow> allDates = jdbc.sql("""
-            SELECT DISTINCT habit_id, session_date
-            FROM habit_session
-            ORDER BY habit_id ASC, session_date ASC
+            SELECT DISTINCT s.habit_id, s.session_date
+            FROM habit_session s
+            WHERE s.status = 'done'
+              AND NOT EXISTS (
+                  SELECT 1 FROM habit_session sl
+                  WHERE sl.habit_id = s.habit_id
+                    AND sl.session_date = s.session_date
+                    AND sl.status = 'slip'
+              )
+            ORDER BY s.habit_id ASC, s.session_date ASC
             """)
             .query(HabitDateRow.class)
             .list();
@@ -414,10 +510,13 @@ public class HabitController {
             datesByHabit.computeIfAbsent(d.habitId(), k -> new ArrayList<>()).add(d.sessionDate());
         }
 
+        LocalDate today = LocalDate.now();
         return rows.stream()
             .map(r -> {
-                int longest = Math.max(r.streak(), computeLongestStreak(datesByHabit.get(r.id())));
-                return toResponse(r, longest, includePrivateJournal);
+                List<LocalDate> dlist = datesByHabit.getOrDefault(r.id(), List.of());
+                int longest = Math.max(r.streak(), computeLongestStreak(dlist));
+                boolean loggedToday = dlist.contains(today);
+                return toResponse(r, longest, loggedToday, includePrivateJournal);
             })
             .toList();
     }
@@ -427,21 +526,31 @@ public class HabitController {
             SELECT DISTINCT session_date
             FROM habit_session
             WHERE habit_id = :habitId
+              AND status = 'done'
+              AND session_date NOT IN (
+                  SELECT session_date FROM habit_session
+                  WHERE habit_id = :habitId AND status = 'slip'
+              )
             ORDER BY session_date ASC
             """)
             .param("habitId", r.id())
             .query(LocalDate.class)
             .list();
         int longest = Math.max(r.streak(), computeLongestStreak(dates));
-        return toResponse(r, longest, includePrivateJournal);
+        boolean loggedToday = dates.contains(LocalDate.now());
+        return toResponse(r, longest, loggedToday, includePrivateJournal);
     }
 
-    private HabitResponse toResponse(HabitRow r, int longestStreak, boolean includePrivateJournal) {
+    private HabitResponse toResponse(HabitRow r, int longestStreak, boolean loggedToday, boolean includePrivateJournal) {
         return new HabitResponse(
             r.id(),
             r.slug(),
             r.name(),
             r.category(),
+            r.trackingType(),
+            r.unitLabel(),
+            r.isPrivate(),
+            loggedToday,
             r.streak(),
             longestStreak,
             r.weeklyTargetMins(),
@@ -456,6 +565,9 @@ public class HabitController {
         String slug,
         String name,
         String category,
+        String trackingType,
+        String unitLabel,
+        boolean isPrivate,
         int weeklyTargetMins,
         String accentColor,
         String icon
@@ -473,13 +585,72 @@ public class HabitController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid habit slug");
         }
         String category = trim(req.category()).isEmpty() ? "DSA" : trim(req.category());
-        int target = req.weeklyTargetMins() != null && req.weeklyTargetMins() > 0 ? req.weeklyTargetMins() : 180;
+        if (category.length() > 40) category = category.substring(0, 40);
+
+        String trackingType = trim(req.trackingType()).toLowerCase(Locale.ROOT);
+        if (!ALLOWED_TRACKING_TYPES.contains(trackingType)) {
+            trackingType = "duration";
+        }
+
+        String defaultUnit = switch (trackingType) {
+            case "check", "quit" -> "days";
+            case "count" -> "reps";
+            default -> "mins";
+        };
+        String unitLabel = trim(req.unitLabel()).isEmpty() ? defaultUnit : trim(req.unitLabel());
+        if (unitLabel.length() > 20) unitLabel = unitLabel.substring(0, 20);
+
+        boolean isPrivate = Boolean.TRUE.equals(req.isPrivate());
+
+        int defaultTarget = ("check".equals(trackingType) || "quit".equals(trackingType)) ? 7 : ("count".equals(trackingType) ? 50 : 180);
+        int target = req.weeklyTargetMins() != null && req.weeklyTargetMins() > 0 ? req.weeklyTargetMins() : defaultTarget;
+        if (("check".equals(trackingType) || "quit".equals(trackingType)) && target > 7) {
+            target = 7;
+        }
+
         String color = trim(req.accentColor());
         if (!color.matches("^#[0-9a-fA-F]{6}$")) color = "#6366F1";
         String icon = trim(req.icon());
         if (!ALLOWED_ICONS.contains(icon)) icon = "code-2";
 
-        return new ValidatedHabit(slug, name, category, target, color, icon);
+        return new ValidatedHabit(slug, name, category, trackingType, unitLabel, isPrivate, target, color, icon);
+    }
+
+    private static String normalizeStatus(String raw) {
+        String s = trim(raw).toLowerCase(Locale.ROOT);
+        return "slip".equals(s) ? "slip" : "done";
+    }
+
+    private static int validateSessionAmount(String trackingType, String status, Integer rawMinutes) {
+        if ("slip".equals(status)) {
+            return 0;
+        }
+        if ("check".equals(trackingType) || "quit".equals(trackingType)) {
+            int val = rawMinutes != null ? rawMinutes : 1;
+            return Math.max(1, Math.min(val, 600));
+        }
+        if ("count".equals(trackingType)) {
+            int val = rawMinutes != null ? rawMinutes : 1;
+            if (val <= 0 || val > 10000) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Count must be between 1 and 10000");
+            }
+            return val;
+        }
+        int mins = rawMinutes != null ? rawMinutes : 30;
+        if (mins <= 0 || mins > 1440) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minutes must be between 1 and 1440");
+        }
+        return mins;
+    }
+
+    private static LocalDate parseDateOrToday(String rawDate) {
+        String trimmed = trim(rawDate);
+        if (trimmed.isEmpty()) return LocalDate.now();
+        try {
+            return LocalDate.parse(trimmed);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sessionDate");
+        }
     }
 
     private static String slugify(String input) {
