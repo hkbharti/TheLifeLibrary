@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hub_smoke
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: smoke_test_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub_smoke"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    image: ${API_IMAGE:-ghcr.io/hkbharti/thelifelibrary-api:latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HUB_DB_URL: jdbc:postgresql://postgres:5432/hub_smoke
+      HUB_DB_USER: hub
+      HUB_DB_PASSWORD: smoke_test_password
+      HUB_OWNER: smoke-owner-sub
+      HUB_WEB_URL: http://127.0.0.1:${SMOKE_WEB_PORT:-13000}
+      HUB_COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:${SMOKE_API_PORT:-18080}:8080"
+
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/hkbharti/thelifelibrary-web:latest}
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      HUB_API_URL: http://api:8080
+      HUB_WEB_URL: http://127.0.0.1:${SMOKE_WEB_PORT:-13000}
+      NEXT_PUBLIC_HUB_API_URL: http://127.0.0.1:${SMOKE_API_PORT:-18080}
+    ports:
+      - "127.0.0.1:${SMOKE_WEB_PORT:-13000}:3000"

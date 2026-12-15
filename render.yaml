@@ -1,0 +1,57 @@
+databases:
+  - name: thelifelibrary-db
+    databaseName: hub
+    user: hub
+    plan: free
+
+services:
+  - type: web
+    name: thelifelibrary-api
+    runtime: image
+    image:
+      url: ghcr.io/hkbharti/thelifelibrary-api:latest
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: HUB_DB_URL
+        sync: false
+      - key: HUB_DB_USER
+        fromDatabase:
+          name: thelifelibrary-db
+          property: user
+      - key: HUB_DB_PASSWORD
+        fromDatabase:
+          name: thelifelibrary-db
+          property: password
+      - key: HUB_WEB_URL
+        sync: false
+      - key: HUB_COOKIE_SECURE
+        value: "true"
+      - key: HUB_OWNER
+        sync: false
+      - key: HUB_GITHUB_USERNAME
+        value: hkbharti
+      - key: HUB_GITHUB_TOKEN
+        sync: false
+      - key: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_OIDC_ISSUER_URI
+        sync: false
+      - key: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_OIDC_CLIENT_ID
+        sync: false
+      - key: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_OIDC_CLIENT_SECRET
+        sync: false
+      - key: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
+        sync: false
+
+  - type: web
+    name: thelifelibrary-web
+    runtime: image
+    image:
+      url: ghcr.io/hkbharti/thelifelibrary-web:latest
+    plan: free
+    envVars:
+      - key: HUB_API_URL
+        sync: false
+      - key: HUB_WEB_URL
+        sync: false
+      - key: NEXT_PUBLIC_HUB_API_URL
+        sync: false

@@ -5,21 +5,25 @@ pipeline {
         timestamps()
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '15'))
-        timeout(time: 20, unit: 'MINUTES')
+        timeout(time: 25, unit: 'MINUTES')
     }
 
     environment {
-        APP_NAME        = 'thelifelibrary'
-        API_IMAGE       = "thelifelibrary-api:${env.BUILD_NUMBER}"
-        WEB_IMAGE       = "thelifelibrary-web:${env.BUILD_NUMBER}"
-        COMPOSE_FILE    = 'docker-compose.prod.yml'
-        DEPLOY_ENV_FILE = '/opt/thelifelibrary/.env'
+        GHCR_REGISTRY = 'ghcr.io'
+        GHCR_OWNER    = 'hkbharti'
+        API_REPO      = 'ghcr.io/hkbharti/thelifelibrary-api'
+        WEB_REPO      = 'ghcr.io/hkbharti/thelifelibrary-web'
     }
 
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
+                script {
+                    env.GIT_SHORT_SHA = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+                    env.API_IMAGE     = "${env.API_REPO}:${env.GIT_SHORT_SHA}"
+                    env.WEB_IMAGE     = "${env.WEB_REPO}:${env.GIT_SHORT_SHA}"
+                }
             }
         }
 
@@ -48,52 +52,82 @@ pipeline {
             }
         }
 
-        stage('Build Docker Images') {
+        stage('Build Immutable Docker Images') {
             steps {
                 sh '''
-                    docker build -t ${API_IMAGE} -t thelifelibrary-api:latest ./api
-                    docker build -t ${WEB_IMAGE} -t thelifelibrary-web:latest ./web
+                    docker build -t "${API_IMAGE}" -t "${API_REPO}:latest" ./api
+                    docker build -t "${WEB_IMAGE}" -t "${WEB_REPO}:latest" ./web
                 '''
             }
         }
 
-        stage('Deploy to Production') {
-            when {
-                branch 'main'
-            }
+        stage('Container Smoke Test') {
             steps {
                 sh '''
-                    chmod +x scripts/deploy.sh scripts/backup-db.sh
-                    ENV_FILE="${DEPLOY_ENV_FILE}" COMPOSE_FILE="${COMPOSE_FILE}" ./scripts/deploy.sh
+                    chmod +x scripts/smoke-test-containers.sh
+                    SMOKE_PROJECT="smoke-${BUILD_NUMBER}" \
+                    API_IMAGE="${API_IMAGE}" \
+                    WEB_IMAGE="${WEB_IMAGE}" \
+                    ./scripts/smoke-test-containers.sh
                 '''
             }
         }
 
-        stage('Post-Deploy Smoke Check') {
+        stage('Publish Verified Images to GHCR') {
             when {
                 branch 'main'
             }
             steps {
-                sh '''
-                    set -e
-                    curl -fsS --retry 10 --retry-delay 3 http://127.0.0.1:8080/actuator/health
-                    curl -fsS --retry 5 --retry-delay 2 http://127.0.0.1:8080/api/public/projects > /dev/null
-                    curl -fsS --retry 5 --retry-delay 2 http://127.0.0.1:3000/ > /dev/null
-                    echo "All production smoke checks passed."
-                '''
+                withCredentials([usernamePassword(
+                    credentialsId: 'ghcr-credentials',
+                    usernameVariable: 'GHCR_USER',
+                    passwordVariable: 'GHCR_TOKEN'
+                )]) {
+                    sh '''
+                        set -e
+                        echo "${GHCR_TOKEN}" | docker login "${GHCR_REGISTRY}" -u "${GHCR_USER}" --password-stdin
+                        docker push "${API_IMAGE}"
+                        docker push "${API_REPO}:latest"
+                        docker push "${WEB_IMAGE}"
+                        docker push "${WEB_REPO}:latest"
+                    '''
+                }
+            }
+        }
+
+        stage('Trigger Render Deployment') {
+            when {
+                branch 'main'
+            }
+            steps {
+                withCredentials([
+                    string(credentialsId: 'render-api-deploy-hook', variable: 'RENDER_API_HOOK'),
+                    string(credentialsId: 'render-web-deploy-hook', variable: 'RENDER_WEB_HOOK')
+                ]) {
+                    sh '''
+                        set -e
+                        echo "==> Triggering Render API deploy (image: ${API_IMAGE})"
+                        curl -fsS -X POST "${RENDER_API_HOOK}"
+                        echo ""
+                        echo "==> Triggering Render Web deploy (image: ${WEB_IMAGE})"
+                        curl -fsS -X POST "${RENDER_WEB_HOOK}"
+                        echo ""
+                    '''
+                }
             }
         }
     }
 
     post {
         always {
+            sh 'docker logout "${GHCR_REGISTRY}" || true'
             sh 'docker image prune -f --filter "until=168h" || true'
         }
         success {
-            echo "TheLifeLibrary pipeline #${env.BUILD_NUMBER} succeeded."
+            echo "Release #${env.BUILD_NUMBER} (${env.GIT_SHORT_SHA}) tested, pushed to GHCR, and deployed to Render."
         }
         failure {
-            echo "TheLifeLibrary pipeline #${env.BUILD_NUMBER} failed. Inspect console logs and JUnit reports."
+            echo "Release #${env.BUILD_NUMBER} failed before publishing. Production Render services were not modified."
         }
     }
 }

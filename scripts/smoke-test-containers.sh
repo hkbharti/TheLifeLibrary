@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_NAME="${SMOKE_PROJECT:-thelifelibrary-smoke}"
+API_PORT="${SMOKE_API_PORT:-18080}"
+WEB_PORT="${SMOKE_WEB_PORT:-13000}"
+API_BASE="http://127.0.0.1:${API_PORT}"
+WEB_BASE="http://127.0.0.1:${WEB_PORT}"
+
+cleanup() {
+  echo "==> Tearing down ephemeral smoke-test stack (${PROJECT_NAME})"
+  docker compose -p "${PROJECT_NAME}" -f docker-compose.smoke.yml down -v --remove-orphans || true
+}
+trap cleanup EXIT
+
+echo "==> Starting ephemeral smoke-test containers (API=${API_IMAGE:-latest}, WEB=${WEB_IMAGE:-latest})"
+SMOKE_API_PORT="${API_PORT}" SMOKE_WEB_PORT="${WEB_PORT}" \
+  docker compose -p "${PROJECT_NAME}" -f docker-compose.smoke.yml up -d
+
+echo "==> Waiting for Spring Boot API health..."
+for i in $(seq 1 35); do
+  if curl -fsS "${API_BASE}/actuator/health" >/dev/null 2>&1; then
+    echo "    API healthy on ${API_BASE}"
+    break
+  fi
+  if [[ "${i}" -eq 35 ]]; then
+    echo "ERROR: API container failed to become healthy" >&2
+    docker compose -p "${PROJECT_NAME}" -f docker-compose.smoke.yml logs --tail=80 api
+    exit 1
+  fi
+  sleep 2
+done
+
+echo "==> Checking public API endpoints & Flyway seed data..."
+PROJECTS_JSON="$(curl -fsS "${API_BASE}/api/public/projects")"
+echo "${PROJECTS_JSON}" | grep -q "cpu-scheduling-visualizer" || {
+  echo "ERROR: Expected cpu-scheduling-visualizer in /api/public/projects" >&2
+  exit 1
+}
+
+SEARCH_JSON="$(curl -fsS "${API_BASE}/api/public/search?q=cpu+scheduling+round+robin")"
+echo "${SEARCH_JSON}" | grep -q "cpu-scheduling-visualizer" || {
+  echo "ERROR: Expected cpu-scheduling-visualizer in search results" >&2
+  exit 1
+}
+
+curl -fsS "${API_BASE}/api/public/books" | grep -q "Designing Data-Intensive Applications" || {
+  echo "ERROR: Expected seeded books in /api/public/books" >&2
+  exit 1
+}
+
+curl -fsS "${API_BASE}/api/public/habits/heatmap" | grep -q '"dsa":' || {
+  echo "ERROR: Expected heatmap payload from /api/public/habits/heatmap" >&2
+  exit 1
+}
+
+echo "==> Checking Owner RBAC gate (unauthenticated must return 401)..."
+OWNER_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${API_BASE}/api/owner/notes")"
+if [[ "${OWNER_STATUS}" != "401" ]]; then
+  echo "ERROR: Expected 401 on /api/owner/notes, got ${OWNER_STATUS}" >&2
+  exit 1
+fi
+
+echo "==> Checking Next.js SSR pages..."
+for path in "/" "/projects" "/search?q=java" "/resume" "/sitemap.xml"; do
+  STATUS="$(curl -fsS -o /dev/null -w '%{http_code}' --retry 10 --retry-delay 2 "${WEB_BASE}${path}")"
+  if [[ "${STATUS}" != "200" ]]; then
+    echo "ERROR: Expected 200 for ${WEB_BASE}${path}, got ${STATUS}" >&2
+    docker compose -p "${PROJECT_NAME}" -f docker-compose.smoke.yml logs --tail=60 web
+    exit 1
+  fi
+  echo "    ${path} -> ${STATUS}"
+done
+
+echo "==> All container smoke tests passed!"
