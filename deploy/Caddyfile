@@ -1,0 +1,29 @@
+{
+    email {$ACME_EMAIL:hrishikesh.bharti.dev@gmail.com}
+}
+
+{$DOMAIN} {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+    reverse_proxy web:3000
+}
+
+api.{$DOMAIN} {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+    reverse_proxy api:8080
+}
+
+id.{$DOMAIN} {
+    encode zstd gzip
+    reverse_proxy keycloak:8080
+}

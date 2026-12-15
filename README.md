@@ -6,7 +6,7 @@ Initial source project for the approved Developer Workspace design.
 
 Next.js App Router with a sticky, responsive top navigation, overview, project case study, searchable example vault, note detail routes, bookshelf and accessible practice chart. Spring Boot has an initial public profile endpoint and health endpoint. The Overview and Vault read published notes from Spring when HUB_API_URL is configured. Otherwise the web app uses local examples.
 
-See [the project walkthrough and model guide](docs/PROJECT-WALKTHROUGH.md) for the route inventory, technology stack, and model recommendations.
+See [the project walkthrough and model guide](docs/PROJECT-WALKTHROUGH.md) for the route inventory, technology stack, and model recommendations, and [the deployment & Jenkins CI/CD guide](docs/DEPLOYMENT.md) for Docker, Caddy auto-HTTPS, Jenkins, and VPS/PaaS hosting.
 
 ## Local development
 
