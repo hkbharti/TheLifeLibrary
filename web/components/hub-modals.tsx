@@ -11,18 +11,20 @@ import {
   FileText,
   Lock,
   Mail,
+  Pencil,
   Phone,
   Printer,
   ShieldCheck,
   Sparkles,
+  Trash2,
   X,
   Zap,
 } from 'lucide-react';
 import {
   ARCH_NODE_SPECS,
   ASCII_BLUEPRINT_FULL,
-  buildSemanticMatches,
 } from '../lib/hub-data';
+import type { SearchHit } from '../lib/search';
 import { useHub } from './hub-provider';
 
 export default function HubModals() {
@@ -350,33 +352,91 @@ function ArchModal() {
 }
 
 /* =========================================================================
-   3. GLOBAL CMD+K SEMANTIC SEARCH PALETTE
+   3. GLOBAL CMD+K LIVE POSTGRESQL SEARCH PALETTE
    ========================================================================= */
 function CommandModal() {
+  const router = useRouter();
   const {
     commandOpen,
     setCommandOpen,
     isOwner,
     dsaEntries,
-    books,
     setBriefOpen,
     setArchModal,
     setResumeOpen,
     navigateToTarget,
   } = useHub();
   const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (commandOpen) {
       setQuery('');
+      setHits([]);
+      setActiveIndex(0);
       setTimeout(() => inputRef.current?.focus(), 40);
     }
   }, [commandOpen]);
 
+  useEffect(() => {
+    if (!commandOpen) return;
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setHits([]);
+      setLoading(false);
+      setActiveIndex(0);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { hits?: SearchHit[] };
+          setHits(Array.isArray(data.hits) ? data.hits : []);
+          setActiveIndex(0);
+        }
+      } catch {
+        // ignore abort
+      } finally {
+        setLoading(false);
+      }
+    }, 140);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [commandOpen, query]);
+
   if (!commandOpen) return null;
 
-  const matches = query.trim() ? buildSemanticMatches(query, dsaEntries, books, isOwner) : [];
+  function openHit(hit: SearchHit) {
+    setCommandOpen(false);
+    router.push(hit.href);
+  }
+
+  function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!query.trim() || hits.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % hits.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + hits.length) % hits.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const selected = hits[activeIndex] ?? hits[0];
+      if (selected) openHit(selected);
+    }
+  }
 
   return (
     <div
@@ -393,7 +453,8 @@ function CommandModal() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search natural language concepts, DSA overviews, books, or TCS experience..."
+            onKeyDown={onInputKeyDown}
+            placeholder="Search PostgreSQL projects, vault notes, books, or habits..."
             className="w-full bg-transparent text-sm text-ink placeholder-muted focus:outline-none"
           />
           <span
@@ -403,7 +464,7 @@ function CommandModal() {
                 : 'border-brand/30 bg-brand/10 text-brand'
             }`}
           >
-            {isOwner ? 'FULL PRIVATE VAULT' : 'PUBLIC OVERVIEW'}
+            {isOwner ? 'OWNER FULL INDEX' : 'PUBLIC INDEX'}
           </span>
           <button
             type="button"
@@ -416,7 +477,7 @@ function CommandModal() {
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-hairline bg-obsidian/60 px-4 py-2 text-[11px]">
           <span className="shrink-0 text-muted">Try:</span>
-          {['overlapping intervals', 'jenkins docker ci/cd', 'distributed storage lsm', 'nlp transformer embeddings'].map(
+          {['java', 'spring boot', 'ddia', 'cpu'].map(
             (chip) => (
               <button
                 key={chip}
@@ -465,7 +526,7 @@ function CommandModal() {
                   <Cpu className="h-4 w-4 text-brand" />
                   <div>
                     <div className="text-xs font-semibold text-ink">View System Architecture (4-Tier + ASCII)</div>
-                    <div className="text-[11px] text-muted">Spring Boot 4 • FastAPI ONNX • pgvector • Redis</div>
+                    <div className="text-[11px] text-muted">Spring Boot 4 • PostgreSQL Live • pgvector Planned</div>
                   </div>
                 </div>
                 <span className="text-[10px] text-brand">Modal</span>
@@ -509,41 +570,51 @@ function CommandModal() {
                 </button>
               ))}
             </>
-          ) : matches.length === 0 ? (
+          ) : loading ? (
             <div className="p-8 text-center text-xs text-muted">
-              No semantic matches found for &ldquo;<span className="text-ink">{query}</span>&rdquo;.
+              Searching PostgreSQL for &ldquo;<span className="text-ink">{query.trim()}</span>&rdquo;...
+            </div>
+          ) : hits.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted">
+              No PostgreSQL matches found for &ldquo;<span className="text-ink">{query.trim()}</span>&rdquo;.
             </div>
           ) : (
-            matches.map((r) => (
+            hits.map((hit, idx) => (
               <button
-                key={`${r.type}-${r.id}`}
+                key={`${hit.type}-${hit.id}`}
                 type="button"
-                onClick={() => {
-                  setCommandOpen(false);
-                  navigateToTarget(r.type, r.id);
-                }}
-                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-obsidian"
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => openHit(hit)}
+                className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                  idx === activeIndex ? 'bg-obsidian ring-1 ring-brand/40' : 'hover:bg-obsidian'
+                }`}
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
-                        r.type === 'book'
+                      className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase ${
+                        hit.type === 'book'
                           ? 'bg-progress/15 text-progress'
-                          : r.type === 'resume'
+                          : hit.type === 'note' || hit.type === 'habit'
                           ? 'bg-mastery/15 text-mastery'
                           : 'bg-brand/15 text-brand'
                       }`}
                     >
-                      {r.badge}
+                      {hit.type}
                     </span>
-                    <span className="truncate text-xs font-semibold text-ink">{r.title}</span>
+                    <span className="truncate text-xs font-semibold text-ink">{hit.title}</span>
+                    {!hit.published && (
+                      <span className="rounded border border-progress/35 bg-progress/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-progress">
+                        DRAFT
+                      </span>
+                    )}
                   </div>
-                  <div className="mt-1 truncate text-[11px] text-muted">{r.snippet}</div>
+                  <div className="mt-1 truncate text-[11px] text-muted">
+                    {hit.subtitle}
+                    {hit.snippet ? ` — ${hit.snippet}` : ''}
+                  </div>
                 </div>
-                <span className="shrink-0 rounded-md border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10.5px] font-semibold text-mastery tabular-nums">
-                  {r.score.toFixed(2)} cosine
-                </span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted" />
               </button>
             ))
           )}
@@ -553,7 +624,8 @@ function CommandModal() {
           <div className="flex items-center gap-2">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-mastery" />
             <span>
-              PostgreSQL Search (Live) • <code className="font-mono text-ink">pgvector</code> (Planned)
+              PostgreSQL Live • <kbd className="font-mono text-ink">↑↓</kbd> navigate ·{' '}
+              <kbd className="font-mono text-ink">↵</kbd> open
             </span>
           </div>
           <Link
@@ -574,7 +646,27 @@ function CommandModal() {
    4. BOOK DETAIL MODAL (ROLE-AWARE)
    ========================================================================= */
 function BookDetailModal() {
-  const { activeBookId, setActiveBookId, books, dsaEntries, isOwner, navigateToTarget } = useHub();
+  const {
+    activeBookId,
+    setActiveBookId,
+    books,
+    dsaEntries,
+    isOwner,
+    navigateToTarget,
+    updateBookTakeaway,
+    deleteBookTakeaway,
+  } = useHub();
+  const [editingChapterId, setEditingChapterId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editSummary, setEditSummary] = useState('');
+  const [savingChapter, setSavingChapter] = useState(false);
+  const [confirmDeleteChapterId, setConfirmDeleteChapterId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setEditingChapterId(null);
+    setConfirmDeleteChapterId(null);
+  }, [activeBookId]);
+
   if (!activeBookId) return null;
 
   const book = books.find((b) => b.id === activeBookId);
@@ -632,12 +724,113 @@ function BookDetailModal() {
                 <h3 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
                   Structured Chapter Takeaways (Owner Full Content)
                 </h3>
-                {book.chapters.map((ch) => (
-                  <div key={ch.title} className="rounded-xl border border-hairline bg-obsidian p-4">
-                    <div className="font-display text-sm font-bold text-ink">{ch.title}</div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted">{ch.summary}</p>
-                  </div>
-                ))}
+                {book.chapters.map((ch, idx) => {
+                  const isEditing = ch.id !== undefined && editingChapterId === ch.id;
+                  return (
+                    <div key={ch.id ?? `${ch.title}-${idx}`} className="rounded-xl border border-hairline bg-obsidian p-4">
+                      {isEditing && ch.id !== undefined ? (
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (!editTitle.trim() || !editSummary.trim()) return;
+                            setSavingChapter(true);
+                            const ok = await updateBookTakeaway(book, ch.id!, editTitle.trim(), editSummary.trim());
+                            setSavingChapter(false);
+                            if (ok) setEditingChapterId(null);
+                          }}
+                          className="space-y-2.5"
+                        >
+                          <input
+                            required
+                            type="text"
+                            value={editTitle}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            className="w-full rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
+                          />
+                          <textarea
+                            required
+                            rows={3}
+                            value={editSummary}
+                            onChange={(e) => setEditSummary(e.target.value)}
+                            className="w-full rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={savingChapter}
+                              onClick={() => setEditingChapterId(null)}
+                              className="rounded-lg border border-hairline bg-surface px-3 py-1 text-[11px] font-medium text-muted hover:text-ink"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingChapter}
+                              className="rounded-lg bg-brand px-3 py-1 text-[11px] font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60"
+                            >
+                              {savingChapter ? 'Saving...' : 'Save'}
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="font-display text-sm font-bold text-ink">{ch.title}</div>
+                            {book.dbId && ch.id !== undefined && (
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmDeleteChapterId(null);
+                                    setEditingChapterId(ch.id!);
+                                    setEditTitle(ch.title);
+                                    setEditSummary(ch.summary);
+                                  }}
+                                  className="rounded-md border border-hairline bg-surface p-1 text-muted transition hover:border-brand/60 hover:text-brand"
+                                  title="Edit chapter takeaway"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                                {confirmDeleteChapterId === ch.id ? (
+                                  <div className="flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5">
+                                    <span className="text-[10px] font-medium text-rose-400">Delete?</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setConfirmDeleteChapterId(null);
+                                        deleteBookTakeaway(book, ch.id!);
+                                      }}
+                                      className="rounded bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-rose-600"
+                                    >
+                                      Yes
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteChapterId(null)}
+                                      className="rounded px-1 py-0.5 text-[10px] text-muted hover:text-ink"
+                                    >
+                                      No
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteChapterId(ch.id!)}
+                                    className="rounded-md border border-hairline bg-surface p-1 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
+                                    title="Delete chapter takeaway"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-muted">{ch.summary}</p>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {linkedDsa.length > 0 && (
