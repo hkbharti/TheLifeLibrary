@@ -191,6 +191,43 @@ public class BookController {
         return new BookChapterDto(ch.id(), ch.title(), ch.summary());
     }
 
+    @PutMapping("/api/owner/books/{bookId}/chapters/{chapterId}")
+    public BookChapterDto updateChapter(
+        @PathVariable long bookId,
+        @PathVariable long chapterId,
+        @RequestBody ChapterRequest req
+    ) {
+        if (req == null || trim(req.title()).isEmpty() || trim(req.summary()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chapter title and summary are required");
+        }
+        ChapterRow ch = jdbc.sql("""
+            UPDATE book_chapter
+            SET title = :title, summary = :summary
+            WHERE id = :chapterId AND book_id = :bookId
+            RETURNING id, book_id, title, summary
+            """)
+            .param("chapterId", chapterId)
+            .param("bookId", bookId)
+            .param("title", trim(req.title()))
+            .param("summary", trim(req.summary()))
+            .query(ChapterRow.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return new BookChapterDto(ch.id(), ch.title(), ch.summary());
+    }
+
+    @DeleteMapping("/api/owner/books/{bookId}/chapters/{chapterId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteChapter(@PathVariable long bookId, @PathVariable long chapterId) {
+        int deleted = jdbc.sql("DELETE FROM book_chapter WHERE id = :chapterId AND book_id = :bookId")
+            .param("chapterId", chapterId)
+            .param("bookId", bookId)
+            .update();
+        if (deleted == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
     @DeleteMapping("/api/owner/books/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable long id) {

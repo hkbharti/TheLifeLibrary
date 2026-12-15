@@ -23,6 +23,7 @@ export type DsaEntry = {
 };
 
 export type BookChapter = {
+  id?: number;
   title: string;
   summary: string;
 };

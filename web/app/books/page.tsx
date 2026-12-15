@@ -25,6 +25,7 @@ export default function BooksPage() {
     quote: '',
   });
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!editingBook) return;
@@ -238,16 +239,38 @@ export default function BooksPage() {
                           Edit
                         </button>
                       )}
-                      {book.dbId && (
-                        <button
-                          type="button"
-                          onClick={() => deleteBook(book)}
-                          className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
-                          title={`Remove ${book.title}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                      {book.dbId &&
+                        (confirmDeleteId === book.dbId ? (
+                          <div className="flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1">
+                            <span className="text-[11px] font-medium text-rose-400">Delete?</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                deleteBook(book);
+                              }}
+                              className="rounded bg-rose-500 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-600"
+                            >
+                              Yes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:text-ink"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(book.dbId!)}
+                            className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
+                            title={`Remove ${book.title}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ))}
                     </div>
                   </>
                 ) : (

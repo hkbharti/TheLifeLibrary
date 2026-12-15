@@ -55,6 +55,8 @@ type HubContextValue = {
   deleteBook: (book: BookItem) => Promise<void>;
   incrementBookPages: (bookId: string, delta: number) => Promise<void>;
   addBookTakeaway: (bookId: string, title: string, summary: string) => Promise<boolean>;
+  updateBookTakeaway: (book: BookItem, chapterId: number, title: string, summary: string) => Promise<boolean>;
+  deleteBookTakeaway: (book: BookItem, chapterId: number) => Promise<void>;
 
   habits: HabitTrack[];
   heatmapData: HeatmapDay[];
@@ -97,6 +99,7 @@ export function HubProvider({
   apiUrl,
   initialBooks = INITIAL_BOOKS,
   initialHabits = INITIAL_HABITS,
+  initialHeatmap,
 }: {
   children: React.ReactNode;
   initialAuthenticated: boolean;
@@ -104,6 +107,7 @@ export function HubProvider({
   apiUrl: string | null;
   initialBooks?: BookItem[];
   initialHabits?: HabitTrack[];
+  initialHeatmap?: HeatmapDay[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -112,7 +116,7 @@ export function HubProvider({
   const [selectedDsaId, setSelectedDsaId] = useState<string>(INITIAL_DSA_ENTRIES[0].id);
   const [books, setBooks] = useState<BookItem[]>(initialBooks);
   const [habits, setHabits] = useState<HabitTrack[]>(initialHabits);
-  const [heatmapData, setHeatmapData] = useState<HeatmapDay[]>(() => generateHeatmapData());
+  const [heatmapData, setHeatmapData] = useState<HeatmapDay[]>(() => initialHeatmap ?? generateHeatmapData());
 
   const [briefOpen, setBriefOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -131,6 +135,10 @@ export function HubProvider({
   useEffect(() => {
     setHabits(initialHabits);
   }, [initialHabits]);
+
+  useEffect(() => {
+    if (initialHeatmap) setHeatmapData(initialHeatmap);
+  }, [initialHeatmap]);
 
   const showToast = useCallback((message: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -294,6 +302,7 @@ export function HubProvider({
       const target = books.find((b) => b.id === bookId);
       if (!target) return false;
 
+      let createdId: number | undefined;
       if (target.dbId) {
         try {
           const res = await fetch(`/api/owner/books/${target.dbId}/chapters`, {
@@ -305,6 +314,8 @@ export function HubProvider({
             showToast(`Failed to save chapter takeaway (${res.status})`);
             return false;
           }
+          const created = (await res.json()) as { id?: number };
+          createdId = created.id;
         } catch {
           showToast('Network error while saving chapter takeaway');
           return false;
@@ -314,7 +325,11 @@ export function HubProvider({
       setBooks((prev) =>
         prev.map((b) =>
           b.id === bookId
-            ? { ...b, chapters: [...b.chapters, { title, summary }], chapterCount: (b.chapterCount ?? b.chapters.length) + 1 }
+            ? {
+                ...b,
+                chapters: [...b.chapters, { id: createdId, title, summary }],
+                chapterCount: (b.chapterCount ?? b.chapters.length) + 1,
+              }
             : b
         )
       );
@@ -323,6 +338,72 @@ export function HubProvider({
       return true;
     },
     [books, isOwner, router, showToast]
+  );
+
+  const updateBookTakeaway = useCallback(
+    async (book: BookItem, chapterId: number, title: string, summary: string): Promise<boolean> => {
+      if (!isOwner || !book.dbId) return false;
+      try {
+        const res = await fetch(`/api/owner/books/${book.dbId}/chapters/${chapterId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, summary }),
+        });
+        if (!res.ok) {
+          showToast(`Failed to update chapter takeaway (${res.status})`);
+          return false;
+        }
+        const updated = (await res.json()) as { id: number; title: string; summary: string };
+        setBooks((prev) =>
+          prev.map((b) =>
+            b.dbId === book.dbId
+              ? {
+                  ...b,
+                  chapters: b.chapters.map((c) => (c.id === chapterId ? updated : c)),
+                }
+              : b
+          )
+        );
+        showToast('Updated chapter takeaway in PostgreSQL');
+        router.refresh();
+        return true;
+      } catch {
+        showToast('Network error while updating chapter takeaway');
+        return false;
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
+  const deleteBookTakeaway = useCallback(
+    async (book: BookItem, chapterId: number) => {
+      if (!isOwner || !book.dbId) return;
+      try {
+        const res = await fetch(`/api/owner/books/${book.dbId}/chapters/${chapterId}`, {
+          method: 'DELETE',
+        });
+        if (!res.ok) {
+          showToast('Failed to delete chapter takeaway');
+          return;
+        }
+        setBooks((prev) =>
+          prev.map((b) =>
+            b.dbId === book.dbId
+              ? {
+                  ...b,
+                  chapters: b.chapters.filter((c) => c.id !== chapterId),
+                  chapterCount: Math.max(0, (b.chapterCount ?? b.chapters.length) - 1),
+                }
+              : b
+          )
+        );
+        showToast('Removed chapter takeaway');
+        router.refresh();
+      } catch {
+        showToast('Network error while deleting chapter takeaway');
+      }
+    },
+    [isOwner, router, showToast]
   );
 
   const createHabit = useCallback(
@@ -522,6 +603,8 @@ export function HubProvider({
       deleteBook,
       incrementBookPages,
       addBookTakeaway,
+      updateBookTakeaway,
+      deleteBookTakeaway,
       habits,
       heatmapData,
       createHabit,
@@ -559,6 +642,8 @@ export function HubProvider({
       deleteBook,
       incrementBookPages,
       addBookTakeaway,
+      updateBookTakeaway,
+      deleteBookTakeaway,
       habits,
       heatmapData,
       createHabit,

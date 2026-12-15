@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -81,6 +82,14 @@ class BooksAndHabitsTest {
             var addedChapter = request(client, "POST", root + "/api/owner/books/" + bookDbId + "/chapters", "owner-sub",
                 "{\"title\":\"Ch. 4 — Rate Limiter\",\"summary\":\"Token bucket and sliding window logs.\"}");
             assertEquals(201, addedChapter.statusCode());
+            long chapterId = Long.parseLong(addedChapter.body().replaceFirst(".*\"id\":(\\d+).*", "$1"));
+
+            var updatedChapter = request(client, "PUT", root + "/api/owner/books/" + bookDbId + "/chapters/" + chapterId, "owner-sub",
+                "{\"title\":\"Ch. 4 — Distributed Rate Limiter\",\"summary\":\"Token bucket + Redis Lua atomic counters.\"}");
+            assertEquals(200, updatedChapter.statusCode());
+            assertTrue(updatedChapter.body().contains("Distributed Rate Limiter"));
+
+            assertEquals(204, request(client, "DELETE", root + "/api/owner/books/" + bookDbId + "/chapters/" + chapterId, "owner-sub", null).statusCode());
             assertEquals(204, request(client, "DELETE", root + "/api/owner/books/" + bookDbId, "owner-sub", null).statusCode());
 
             // 4. Seeded public habits hide lastSession journal; owner creates habit & logs session
@@ -106,6 +115,28 @@ class BooksAndHabitsTest {
             assertEquals(201, logged.statusCode());
             assertTrue(logged.body().contains("\"weeklyActualMins\":45"));
             assertTrue(logged.body().contains("\"streak\":1"));
+
+            // Logging a second session on the same day sums minutes without inflating streak
+            var loggedAgainToday = request(client, "POST", root + "/api/owner/habits/" + habitDbId + "/sessions", "owner-sub",
+                "{\"minutes\":30,\"note\":\"Evening blitz games\"}");
+            assertEquals(201, loggedAgainToday.statusCode());
+            assertTrue(loggedAgainToday.body().contains("\"weeklyActualMins\":75"));
+            assertTrue(loggedAgainToday.body().contains("\"streak\":1"));
+
+            // Logging a session for yesterday produces a true 2-day consecutive streak
+            LocalDate today = LocalDate.now();
+            LocalDate yesterday = today.minusDays(1);
+            var loggedYesterday = request(client, "POST", root + "/api/owner/habits/" + habitDbId + "/sessions", "owner-sub",
+                "{\"minutes\":25,\"note\":\"Yesterday study\",\"sessionDate\":\"" + yesterday + "\"}");
+            assertEquals(201, loggedYesterday.statusCode());
+            assertTrue(loggedYesterday.body().contains("\"weeklyActualMins\":100"));
+            assertTrue(loggedYesterday.body().contains("\"streak\":2"));
+
+            // Public heatmap reflects real PostgreSQL session minutes by day
+            var heatmap = request(client, "GET", root + "/api/public/habits/heatmap", null, null);
+            assertEquals(200, heatmap.statusCode());
+            assertTrue(heatmap.body().contains("\"date\":\"" + today + "\",\"dsa\":0,\"reading\":0,\"hobbies\":75"));
+            assertTrue(heatmap.body().contains("\"date\":\"" + yesterday + "\",\"dsa\":0,\"reading\":0,\"hobbies\":25"));
 
             assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + habitDbId, "owner-sub", null).statusCode());
         }
