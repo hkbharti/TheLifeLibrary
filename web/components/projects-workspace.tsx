@@ -40,6 +40,7 @@ type FormState = {
   title: string;
   tagline: string;
   category: string;
+  collectionName: string;
   statusLabel: string;
   timeframe: string;
   metricBadge: string;
@@ -50,6 +51,7 @@ type FormState = {
   techStackText: string;
   previewType: ProjectPreviewType;
   previewSnippet: string;
+  screenshotUrl: string;
   repoUrl: string;
   demoUrl: string;
   featured: boolean;
@@ -63,6 +65,7 @@ function emptyForm(): FormState {
     title: '',
     tagline: '',
     category: 'BACKEND SYSTEM',
+    collectionName: 'Core Systems',
     statusLabel: 'ACTIVE',
     timeframe: '2026',
     metricBadge: '',
@@ -73,6 +76,7 @@ function emptyForm(): FormState {
     techStackText: 'Java 21, Spring Boot, PostgreSQL',
     previewType: 'showcase',
     previewSnippet: '',
+    screenshotUrl: '',
     repoUrl: '',
     demoUrl: '',
     featured: false,
@@ -87,6 +91,7 @@ function fromProject(p: ProjectItem): FormState {
     title: p.title,
     tagline: p.tagline,
     category: p.category,
+    collectionName: p.collectionName || 'Core Systems',
     statusLabel: p.statusLabel,
     timeframe: p.timeframe,
     metricBadge: p.metricBadge,
@@ -97,6 +102,7 @@ function fromProject(p: ProjectItem): FormState {
     techStackText: p.techStack.join(', '),
     previewType: p.previewType,
     previewSnippet: p.previewSnippet ?? '',
+    screenshotUrl: p.screenshotUrl ?? '',
     repoUrl: p.repoUrl ?? '',
     demoUrl: p.demoUrl ?? '',
     featured: p.featured,
@@ -118,6 +124,7 @@ export default function ProjectsWorkspace({
   const [projects, setProjects] = useState<ProjectItem[]>(initialProjects);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'featured' | 'published' | 'drafts'>('all');
+  const [collection, setCollection] = useState<string>('All');
   const [expandedAscii, setExpandedAscii] = useState<Record<number, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -163,17 +170,23 @@ export default function ProjectsWorkspace({
     };
   }, [modalOpen, saving]);
 
+  const collections = useMemo(() => {
+    const names = Array.from(new Set(projects.map((p) => p.collectionName || 'Core Systems')));
+    return ['All', ...names];
+  }, [projects]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return projects.filter((p) => {
       if (filter === 'featured' && !p.featured) return false;
       if (filter === 'published' && !p.published) return false;
       if (filter === 'drafts' && p.published) return false;
+      if (collection !== 'All' && (p.collectionName || 'Core Systems') !== collection) return false;
       if (!q) return true;
-      const hay = `${p.title} ${p.tagline} ${p.category} ${p.summary} ${p.architecture} ${p.techStack.join(' ')}`.toLowerCase();
+      const hay = `${p.title} ${p.tagline} ${p.category} ${p.collectionName ?? ''} ${p.summary} ${p.architecture} ${p.techStack.join(' ')}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [projects, query, filter]);
+  }, [projects, query, filter, collection]);
 
   function openCreateModal() {
     setEditingId(null);
@@ -201,6 +214,7 @@ export default function ProjectsWorkspace({
       title: form.title.trim(),
       tagline: form.tagline.trim(),
       category: form.category.trim() || 'ENGINEERING PROJECT',
+      collectionName: form.collectionName.trim() || 'Core Systems',
       statusLabel: form.statusLabel.trim() || 'ACTIVE',
       timeframe: form.timeframe.trim(),
       metricBadge: form.metricBadge.trim(),
@@ -217,6 +231,7 @@ export default function ProjectsWorkspace({
         .filter(Boolean),
       previewType: form.previewType,
       previewSnippet: form.previewSnippet.trim() || null,
+      screenshotUrl: form.screenshotUrl.trim() || null,
       repoUrl: form.repoUrl.trim() || null,
       demoUrl: form.demoUrl.trim() || null,
       featured: form.featured,
@@ -274,6 +289,7 @@ export default function ProjectsWorkspace({
         title: project.title,
         tagline: project.tagline,
         category: project.category,
+        collectionName: project.collectionName || 'Core Systems',
         statusLabel: project.statusLabel,
         timeframe: project.timeframe,
         metricBadge: project.metricBadge,
@@ -284,6 +300,7 @@ export default function ProjectsWorkspace({
         techStack: project.techStack,
         previewType: project.previewType,
         previewSnippet: project.previewSnippet,
+        screenshotUrl: project.screenshotUrl ?? null,
         repoUrl: project.repoUrl,
         demoUrl: project.demoUrl,
         featured: project.featured,
@@ -406,6 +423,27 @@ export default function ProjectsWorkspace({
             ))}
           </div>
         </div>
+
+        {/* Curated Collection Filter Pills */}
+        {collections.length > 2 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+            <span className="text-[11px] font-medium text-muted">Collections:</span>
+            {collections.map((col) => (
+              <button
+                key={col}
+                type="button"
+                onClick={() => setCollection(col)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  collection === col
+                    ? 'border border-mastery/40 bg-mastery/15 font-semibold text-mastery'
+                    : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                }`}
+              >
+                {col}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {/* Detailed Project Showcase List */}
@@ -430,6 +468,11 @@ export default function ProjectsWorkspace({
                     <span className="rounded-md border border-brand/30 bg-brand/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-brand">
                       {project.category}
                     </span>
+                    {project.collectionName && (
+                      <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] font-medium text-ink">
+                        {project.collectionName}
+                      </span>
+                    )}
                     <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] font-medium text-muted">
                       {project.statusLabel}
                     </span>
@@ -700,7 +743,16 @@ export default function ProjectsWorkspace({
                           <span className="font-mono text-[10px] text-muted">/{project.slug}</span>
                         </div>
 
-                        {project.previewSnippet ? (
+                        {project.screenshotUrl ? (
+                          <div className="overflow-hidden rounded-lg border border-hairline bg-surface">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={project.screenshotUrl}
+                              alt={`${project.title} preview`}
+                              className="max-h-56 w-full object-cover"
+                            />
+                          </div>
+                        ) : project.previewSnippet ? (
                           <pre className="overflow-x-auto rounded-lg border border-hairline bg-[#0B0B0E] p-3.5 font-mono text-[11px] leading-relaxed text-[#edf1f6]">
                             {project.previewSnippet}
                           </pre>
@@ -859,6 +911,29 @@ export default function ProjectsWorkspace({
                     onChange={(e) => setForm((prev) => ({ ...prev, metricBadge: e.target.value }))}
                     placeholder="50k req/s"
                     className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Curated Collection</label>
+                  <input
+                    type="text"
+                    value={form.collectionName}
+                    onChange={(e) => setForm((prev) => ({ ...prev, collectionName: e.target.value }))}
+                    placeholder="e.g., Core Systems, Applied AI, Systems & Simulators"
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Screenshot URL (optional)</label>
+                  <input
+                    type="text"
+                    value={form.screenshotUrl}
+                    onChange={(e) => setForm((prev) => ({ ...prev, screenshotUrl: e.target.value }))}
+                    placeholder="https://... or /images/demo.png"
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
                   />
                 </div>
               </div>

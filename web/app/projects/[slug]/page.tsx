@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, ExternalLink, FolderGit2, Pencil } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, ExternalLink, FolderGit2, Pencil } from 'lucide-react';
 import { ASCII_BLUEPRINT_FULL } from '../../../lib/hub-data';
 import { ownerSession } from '../../../lib/owner';
 import { getProjectBySlug } from '../../../lib/projects';
@@ -51,6 +51,11 @@ export default async function ProjectDetailPage({
           <span className="rounded-md border border-brand/30 bg-brand/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-brand">
             {project.category}
           </span>
+          {project.collectionName && (
+            <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] font-medium text-ink">
+              {project.collectionName}
+            </span>
+          )}
           <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] font-medium text-muted">
             {project.statusLabel}
           </span>
@@ -123,6 +128,17 @@ export default async function ProjectDetailPage({
         </div>
       </header>
 
+      {project.screenshotUrl && (
+        <section className="overflow-hidden rounded-2xl border border-hairline bg-surface p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={project.screenshotUrl}
+            alt={`${project.title} screenshot`}
+            className="max-h-[460px] w-full rounded-xl object-cover"
+          />
+        </section>
+      )}
+
       {/* Interactive Preview Section */}
       {project.previewType === 'cpu-visualizer' && <CpuVisualizer />}
 
@@ -178,6 +194,33 @@ export default async function ProjectDetailPage({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {project.relatedNotes && project.relatedNotes.length > 0 && (
+        <section className="rounded-2xl border border-hairline bg-surface p-6">
+          <div className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-brand" />
+            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-brand">
+              Related Published Vault Notes
+            </h2>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {project.relatedNotes.map((note) => (
+              <Link
+                key={note.slug}
+                href={`/vault/${note.slug}`}
+                className="group flex items-center justify-between rounded-xl border border-hairline bg-obsidian p-4 transition hover:border-brand/50"
+              >
+                <div>
+                  <div className="text-xs font-bold text-ink group-hover:text-brand">{note.title}</div>
+                  <div className="mt-0.5 text-[11px] text-muted">
+                    {note.topic} • {note.difficulty}
+                  </div>
+                </div>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-muted group-hover:text-brand" />
+              </Link>
+            ))}
+          </div>
         </section>
       )}
     </article>

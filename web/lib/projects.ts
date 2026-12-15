@@ -2,12 +2,20 @@ import { cookies } from 'next/headers';
 
 export type ProjectPreviewType = 'architecture' | 'cpu-visualizer' | 'showcase';
 
+export type RelatedNote = {
+  slug: string;
+  title: string;
+  topic: string;
+  difficulty: string;
+};
+
 export type ProjectItem = {
   id: number;
   slug: string;
   title: string;
   tagline: string;
   category: string;
+  collectionName?: string;
   statusLabel: string;
   timeframe: string;
   metricBadge: string;
@@ -18,6 +26,7 @@ export type ProjectItem = {
   techStack: string[];
   previewType: ProjectPreviewType;
   previewSnippet: string | null;
+  screenshotUrl?: string | null;
   repoUrl: string | null;
   demoUrl: string | null;
   featured: boolean;
@@ -25,6 +34,7 @@ export type ProjectItem = {
   published: boolean;
   publishedAt: string | null;
   updatedAt: string;
+  relatedNotes?: RelatedNote[];
 };
 
 export type ProjectPayload = {
@@ -32,6 +42,7 @@ export type ProjectPayload = {
   title: string;
   tagline: string;
   category: string;
+  collectionName?: string;
   statusLabel: string;
   timeframe: string;
   metricBadge: string;
@@ -42,6 +53,7 @@ export type ProjectPayload = {
   techStack: string[];
   previewType: ProjectPreviewType;
   previewSnippet: string | null;
+  screenshotUrl?: string | null;
   repoUrl: string | null;
   demoUrl: string | null;
   featured: boolean;

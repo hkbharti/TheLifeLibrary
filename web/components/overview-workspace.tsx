@@ -1378,11 +1378,12 @@ export default function OverviewWorkspace({
               Explore full-stack system architecture or test real-time OS scheduling algorithms directly in the browser
             </p>
           </div>
-          {isOwner && (
-            <Link href="/projects" className="text-xs font-semibold text-brand hover:underline">
-              Manage Projects →
-            </Link>
-          )}
+          <Link
+            href="/projects"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3.5 py-2 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+          >
+            {isOwner ? 'Manage Projects →' : 'Browse Full Project Catalog →'}
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">

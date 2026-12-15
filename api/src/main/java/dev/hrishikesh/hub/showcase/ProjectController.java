@@ -18,9 +18,9 @@ public class ProjectController {
     private static final List<String> ALLOWED_PREVIEWS = List.of("architecture", "cpu-visualizer", "showcase");
 
     private static final String BASE_SELECT = """
-        SELECT id, slug, title, tagline, category, status_label, timeframe, metric_badge,
+        SELECT id, slug, title, tagline, category, collection_name, status_label, timeframe, metric_badge,
                summary, problem, architecture, outcomes, tech_stack, preview_type,
-               preview_snippet, repo_url, demo_url, featured, sort_order,
+               preview_snippet, screenshot_url, repo_url, demo_url, featured, sort_order,
                published_at, updated_at, (published_at <= CURRENT_TIMESTAMP) IS TRUE AS published
         FROM project_item
         """;
@@ -31,12 +31,15 @@ public class ProjectController {
         this.jdbc = jdbc;
     }
 
+    public record RelatedNoteDto(String slug, String title, String topic, String difficulty) {}
+
     public record ProjectRow(
         long id,
         String slug,
         String title,
         String tagline,
         String category,
+        String collectionName,
         String statusLabel,
         String timeframe,
         String metricBadge,
@@ -47,6 +50,7 @@ public class ProjectController {
         String techStack,
         String previewType,
         String previewSnippet,
+        String screenshotUrl,
         String repoUrl,
         String demoUrl,
         boolean featured,
@@ -55,7 +59,7 @@ public class ProjectController {
         Timestamp updatedAt,
         boolean published
     ) {
-        ProjectResponse toResponse() {
+        ProjectResponse toResponse(List<RelatedNoteDto> relatedNotes) {
             Instant pub = publishedAt != null ? publishedAt.toInstant() : null;
             Instant upd = updatedAt != null ? updatedAt.toInstant() : Instant.now();
             return new ProjectResponse(
@@ -64,6 +68,7 @@ public class ProjectController {
                 title,
                 tagline,
                 category,
+                collectionName,
                 statusLabel,
                 timeframe,
                 metricBadge,
@@ -74,13 +79,15 @@ public class ProjectController {
                 splitLines(techStack),
                 previewType,
                 previewSnippet,
+                screenshotUrl,
                 repoUrl,
                 demoUrl,
                 featured,
                 sortOrder,
                 published,
                 pub,
-                upd
+                upd,
+                relatedNotes
             );
         }
     }
@@ -91,6 +98,7 @@ public class ProjectController {
         String title,
         String tagline,
         String category,
+        String collectionName,
         String statusLabel,
         String timeframe,
         String metricBadge,
@@ -101,13 +109,15 @@ public class ProjectController {
         List<String> techStack,
         String previewType,
         String previewSnippet,
+        String screenshotUrl,
         String repoUrl,
         String demoUrl,
         boolean featured,
         int sortOrder,
         boolean published,
         Instant publishedAt,
-        Instant updatedAt
+        Instant updatedAt,
+        List<RelatedNoteDto> relatedNotes
     ) {}
 
     public record ProjectRequest(
@@ -115,6 +125,7 @@ public class ProjectController {
         String title,
         String tagline,
         String category,
+        String collectionName,
         String statusLabel,
         String timeframe,
         String metricBadge,
@@ -125,6 +136,7 @@ public class ProjectController {
         List<String> techStack,
         String previewType,
         String previewSnippet,
+        String screenshotUrl,
         String repoUrl,
         String demoUrl,
         Boolean featured,
@@ -138,18 +150,18 @@ public class ProjectController {
             .query(ProjectRow.class)
             .list()
             .stream()
-            .map(ProjectRow::toResponse)
+            .map(r -> r.toResponse(List.of()))
             .toList();
     }
 
     @GetMapping("/api/public/projects/{slug}")
     public ProjectResponse detailPublic(@PathVariable String slug) {
-        return jdbc.sql(BASE_SELECT + " WHERE published_at <= CURRENT_TIMESTAMP AND slug = :slug")
+        ProjectRow row = jdbc.sql(BASE_SELECT + " WHERE published_at <= CURRENT_TIMESTAMP AND slug = :slug")
             .param("slug", slug)
             .query(ProjectRow.class)
             .optional()
-            .map(ProjectRow::toResponse)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return row.toResponse(loadRelatedPublishedNotes(row));
     }
 
     @GetMapping("/api/owner/projects")
@@ -158,18 +170,18 @@ public class ProjectController {
             .query(ProjectRow.class)
             .list()
             .stream()
-            .map(ProjectRow::toResponse)
+            .map(r -> r.toResponse(List.of()))
             .toList();
     }
 
     @GetMapping("/api/owner/projects/{slug}")
     public ProjectResponse detailOwner(@PathVariable String slug) {
-        return jdbc.sql(BASE_SELECT + " WHERE slug = :slug")
+        ProjectRow row = jdbc.sql(BASE_SELECT + " WHERE slug = :slug")
             .param("slug", slug)
             .query(ProjectRow.class)
             .optional()
-            .map(ProjectRow::toResponse)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return row.toResponse(loadRelatedPublishedNotes(row));
     }
 
     @PostMapping("/api/owner/projects")
@@ -179,25 +191,26 @@ public class ProjectController {
         try {
             ProjectRow row = jdbc.sql("""
                 INSERT INTO project_item (
-                    slug, title, tagline, category, status_label, timeframe, metric_badge,
+                    slug, title, tagline, category, collection_name, status_label, timeframe, metric_badge,
                     summary, problem, architecture, outcomes, tech_stack, preview_type,
-                    preview_snippet, repo_url, demo_url, featured, sort_order, published_at, updated_at
+                    preview_snippet, screenshot_url, repo_url, demo_url, featured, sort_order, published_at, updated_at
                 ) VALUES (
-                    :slug, :title, :tagline, :category, :statusLabel, :timeframe, :metricBadge,
+                    :slug, :title, :tagline, :category, :collectionName, :statusLabel, :timeframe, :metricBadge,
                     :summary, :problem, :architecture, :outcomes, :techStack, :previewType,
-                    :previewSnippet, :repoUrl, :demoUrl, :featured, :sortOrder,
+                    :previewSnippet, :screenshotUrl, :repoUrl, :demoUrl, :featured, :sortOrder,
                     CASE WHEN :published THEN CURRENT_TIMESTAMP ELSE NULL END,
                     CURRENT_TIMESTAMP
                 )
-                RETURNING id, slug, title, tagline, category, status_label, timeframe, metric_badge,
+                RETURNING id, slug, title, tagline, category, collection_name, status_label, timeframe, metric_badge,
                           summary, problem, architecture, outcomes, tech_stack, preview_type,
-                          preview_snippet, repo_url, demo_url, featured, sort_order,
+                          preview_snippet, screenshot_url, repo_url, demo_url, featured, sort_order,
                           published_at, updated_at, (published_at <= CURRENT_TIMESTAMP) IS TRUE AS published
                 """)
                 .param("slug", v.slug)
                 .param("title", v.title)
                 .param("tagline", v.tagline)
                 .param("category", v.category)
+                .param("collectionName", v.collectionName)
                 .param("statusLabel", v.statusLabel)
                 .param("timeframe", v.timeframe)
                 .param("metricBadge", v.metricBadge)
@@ -208,6 +221,7 @@ public class ProjectController {
                 .param("techStack", v.techStack)
                 .param("previewType", v.previewType)
                 .param("previewSnippet", v.previewSnippet)
+                .param("screenshotUrl", v.screenshotUrl)
                 .param("repoUrl", v.repoUrl)
                 .param("demoUrl", v.demoUrl)
                 .param("featured", v.featured)
@@ -215,7 +229,7 @@ public class ProjectController {
                 .param("published", v.published)
                 .query(ProjectRow.class)
                 .single();
-            return row.toResponse();
+            return row.toResponse(List.of());
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A project with this slug already exists");
         }
@@ -231,6 +245,7 @@ public class ProjectController {
                     title = :title,
                     tagline = :tagline,
                     category = :category,
+                    collection_name = :collectionName,
                     status_label = :statusLabel,
                     timeframe = :timeframe,
                     metric_badge = :metricBadge,
@@ -241,6 +256,7 @@ public class ProjectController {
                     tech_stack = :techStack,
                     preview_type = :previewType,
                     preview_snippet = :previewSnippet,
+                    screenshot_url = :screenshotUrl,
                     repo_url = :repoUrl,
                     demo_url = :demoUrl,
                     featured = :featured,
@@ -251,9 +267,9 @@ public class ProjectController {
                     END,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = :id
-                RETURNING id, slug, title, tagline, category, status_label, timeframe, metric_badge,
+                RETURNING id, slug, title, tagline, category, collection_name, status_label, timeframe, metric_badge,
                           summary, problem, architecture, outcomes, tech_stack, preview_type,
-                          preview_snippet, repo_url, demo_url, featured, sort_order,
+                          preview_snippet, screenshot_url, repo_url, demo_url, featured, sort_order,
                           published_at, updated_at, (published_at <= CURRENT_TIMESTAMP) IS TRUE AS published
                 """)
                 .param("id", id)
@@ -261,6 +277,7 @@ public class ProjectController {
                 .param("title", v.title)
                 .param("tagline", v.tagline)
                 .param("category", v.category)
+                .param("collectionName", v.collectionName)
                 .param("statusLabel", v.statusLabel)
                 .param("timeframe", v.timeframe)
                 .param("metricBadge", v.metricBadge)
@@ -271,6 +288,7 @@ public class ProjectController {
                 .param("techStack", v.techStack)
                 .param("previewType", v.previewType)
                 .param("previewSnippet", v.previewSnippet)
+                .param("screenshotUrl", v.screenshotUrl)
                 .param("repoUrl", v.repoUrl)
                 .param("demoUrl", v.demoUrl)
                 .param("featured", v.featured)
@@ -279,7 +297,7 @@ public class ProjectController {
                 .query(ProjectRow.class)
                 .optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            return row.toResponse();
+            return row.toResponse(loadRelatedPublishedNotes(row));
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A project with this slug already exists");
         }
@@ -296,11 +314,41 @@ public class ProjectController {
         }
     }
 
+    private List<RelatedNoteDto> loadRelatedPublishedNotes(ProjectRow project) {
+        List<RelatedNoteDto> allPublished = jdbc.sql("""
+            SELECT slug, title, topic, difficulty
+            FROM vault_note
+            WHERE published_at <= CURRENT_TIMESTAMP
+            ORDER BY published_at DESC, id DESC
+            LIMIT 30
+            """).query(RelatedNoteDto.class).list();
+        if (allPublished.isEmpty()) return List.of();
+
+        String haystack = (project.title() + " " + project.category() + " " + project.techStack() + " " + project.summary())
+            .toLowerCase(Locale.ROOT);
+        List<RelatedNoteDto> matched = allPublished.stream()
+            .filter(n -> {
+                String topicLower = n.topic() == null ? "" : n.topic().toLowerCase(Locale.ROOT);
+                String titleLower = n.title() == null ? "" : n.title().toLowerCase(Locale.ROOT);
+                for (String token : topicLower.split("[^a-z0-9]+")) {
+                    if (token.length() >= 3 && haystack.contains(token)) return true;
+                }
+                for (String token : titleLower.split("[^a-z0-9]+")) {
+                    if (token.length() >= 4 && haystack.contains(token)) return true;
+                }
+                return false;
+            })
+            .limit(4)
+            .toList();
+        return matched.isEmpty() ? allPublished.stream().limit(3).toList() : matched;
+    }
+
     private record ValidatedProject(
         String slug,
         String title,
         String tagline,
         String category,
+        String collectionName,
         String statusLabel,
         String timeframe,
         String metricBadge,
@@ -311,6 +359,7 @@ public class ProjectController {
         String techStack,
         String previewType,
         String previewSnippet,
+        String screenshotUrl,
         String repoUrl,
         String demoUrl,
         boolean featured,
@@ -340,6 +389,7 @@ public class ProjectController {
 
         String repoUrl = validateSafeUrl(req.repoUrl());
         String demoUrl = validateSafeUrl(req.demoUrl());
+        String screenshotUrl = validateSafeUrl(req.screenshotUrl());
         String previewSnippet = trimOrNull(req.previewSnippet());
 
         return new ValidatedProject(
@@ -347,6 +397,7 @@ public class ProjectController {
             title,
             trim(req.tagline()),
             defaultIfEmpty(trim(req.category()), "ENGINEERING PROJECT"),
+            defaultIfEmpty(trim(req.collectionName()), "Core Systems"),
             defaultIfEmpty(trim(req.statusLabel()), "ACTIVE"),
             trim(req.timeframe()),
             trim(req.metricBadge()),
@@ -357,6 +408,7 @@ public class ProjectController {
             joinLines(req.techStack()),
             previewType,
             previewSnippet,
+            screenshotUrl,
             repoUrl,
             demoUrl,
             Boolean.TRUE.equals(req.featured()),
