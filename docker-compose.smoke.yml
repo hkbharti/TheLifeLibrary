@@ -13,6 +13,7 @@ services:
 
   api:
     image: ${API_IMAGE:-ghcr.io/hkbharti/thelifelibrary-api:latest}
+    pull_policy: never
     depends_on:
       postgres:
         condition: service_healthy
@@ -28,6 +29,7 @@ services:
 
   web:
     image: ${WEB_IMAGE:-ghcr.io/hkbharti/thelifelibrary-web:latest}
+    pull_policy: never
     depends_on:
       api:
         condition: service_healthy
