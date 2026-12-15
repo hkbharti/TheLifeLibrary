@@ -61,9 +61,23 @@ if [[ "${OWNER_STATUS}" != "401" ]]; then
   exit 1
 fi
 
+echo "==> Waiting for Next.js web container..."
+for i in $(seq 1 30); do
+  if curl -fsS "${WEB_BASE}/" >/dev/null 2>&1; then
+    echo "    Web ready on ${WEB_BASE}"
+    break
+  fi
+  if [[ "${i}" -eq 30 ]]; then
+    echo "ERROR: Web container failed to become ready" >&2
+    docker compose -p "${PROJECT_NAME}" -f docker-compose.smoke.yml logs --tail=60 web
+    exit 1
+  fi
+  sleep 2
+done
+
 echo "==> Checking Next.js SSR pages..."
 for path in "/" "/projects" "/search?q=java" "/resume" "/sitemap.xml"; do
-  STATUS="$(curl -fsS -o /dev/null -w '%{http_code}' --retry 10 --retry-delay 2 "${WEB_BASE}${path}")"
+  STATUS="$(curl -fsS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 2 --retry-all-errors "${WEB_BASE}${path}")"
   if [[ "${STATUS}" != "200" ]]; then
     echo "ERROR: Expected 200 for ${WEB_BASE}${path}, got ${STATUS}" >&2
     docker compose -p "${PROJECT_NAME}" -f docker-compose.smoke.yml logs --tail=60 web
