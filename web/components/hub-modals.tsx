@@ -655,12 +655,22 @@ function BookDetailModal() {
     navigateToTarget,
     updateBookTakeaway,
     deleteBookTakeaway,
+    logBookSession,
+    deleteBookSession,
   } = useHub();
   const [editingChapterId, setEditingChapterId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editSummary, setEditSummary] = useState('');
+  const [editNoteSlug, setEditNoteSlug] = useState('');
+  const [editProjectSlug, setEditProjectSlug] = useState('');
   const [savingChapter, setSavingChapter] = useState(false);
   const [confirmDeleteChapterId, setConfirmDeleteChapterId] = useState<number | null>(null);
+
+  const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [sessionPages, setSessionPages] = useState(20);
+  const [sessionMins, setSessionMins] = useState(30);
+  const [sessionNote, setSessionNote] = useState('');
+  const [savingSession, setSavingSession] = useState(false);
 
   useEffect(() => {
     setEditingChapterId(null);
@@ -734,7 +744,10 @@ function BookDetailModal() {
                             e.preventDefault();
                             if (!editTitle.trim() || !editSummary.trim()) return;
                             setSavingChapter(true);
-                            const ok = await updateBookTakeaway(book, ch.id!, editTitle.trim(), editSummary.trim());
+                            const ok = await updateBookTakeaway(book, ch.id!, editTitle.trim(), editSummary.trim(), {
+                              linkedNoteSlug: editNoteSlug,
+                              linkedProjectSlug: editProjectSlug,
+                            });
                             setSavingChapter(false);
                             if (ok) setEditingChapterId(null);
                           }}
@@ -754,6 +767,22 @@ function BookDetailModal() {
                             onChange={(e) => setEditSummary(e.target.value)}
                             className="w-full rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
                           />
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <input
+                              type="text"
+                              value={editNoteSlug}
+                              onChange={(e) => setEditNoteSlug(e.target.value)}
+                              placeholder="Link Vault note slug (optional)"
+                              className="w-full rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] text-ink focus:border-brand focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={editProjectSlug}
+                              onChange={(e) => setEditProjectSlug(e.target.value)}
+                              placeholder="Link Project slug (optional)"
+                              className="w-full rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] text-ink focus:border-brand focus:outline-none"
+                            />
+                          </div>
                           <div className="flex items-center justify-end gap-2">
                             <button
                               type="button"
@@ -785,6 +814,8 @@ function BookDetailModal() {
                                     setEditingChapterId(ch.id!);
                                     setEditTitle(ch.title);
                                     setEditSummary(ch.summary);
+                                    setEditNoteSlug(ch.linkedNoteSlug ?? '');
+                                    setEditProjectSlug(ch.linkedProjectSlug ?? '');
                                   }}
                                   className="rounded-md border border-hairline bg-surface p-1 text-muted transition hover:border-brand/60 hover:text-brand"
                                   title="Edit chapter takeaway"
@@ -826,12 +857,132 @@ function BookDetailModal() {
                             )}
                           </div>
                           <p className="mt-1.5 text-xs leading-relaxed text-muted">{ch.summary}</p>
+                          {(ch.linkedNoteSlug || ch.linkedProjectSlug) && (
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                              {ch.linkedNoteSlug && (
+                                <Link
+                                  href={`/vault/${ch.linkedNoteSlug}`}
+                                  onClick={() => setActiveBookId(null)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-brand/35 bg-brand/10 px-2 py-0.5 font-mono text-[10px] font-medium text-brand hover:bg-brand hover:text-brandInk"
+                                >
+                                  Vault: /{ch.linkedNoteSlug}
+                                </Link>
+                              )}
+                              {ch.linkedProjectSlug && (
+                                <Link
+                                  href={`/projects/${ch.linkedProjectSlug}`}
+                                  onClick={() => setActiveBookId(null)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-mastery/35 bg-mastery/10 px-2 py-0.5 font-mono text-[10px] font-medium text-mastery hover:bg-mastery hover:text-obsidian"
+                                >
+                                  Project: /{ch.linkedProjectSlug}
+                                </Link>
+                              )}
+                            </div>
+                          )}
                         </>
                       )}
                     </div>
                   );
                 })}
               </div>
+
+              {/* Reading Journal: Dated Sessions (Owner Only) */}
+              {book.dbId && (
+                <div className="space-y-3 border-t border-hairline pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
+                      Reading Journal — Dated Sessions ({book.sessions?.length ?? 0})
+                    </h3>
+                    {book.completedAt && (
+                      <span className="rounded-md border border-mastery/35 bg-mastery/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-mastery">
+                        Completed on {book.completedAt}
+                      </span>
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setSavingSession(true);
+                      const ok = await logBookSession(book, {
+                        sessionDate,
+                        pagesRead: Math.max(1, sessionPages || 1),
+                        minutes: Math.max(1, sessionMins || 30),
+                        note: sessionNote.trim(),
+                      });
+                      setSavingSession(false);
+                      if (ok) setSessionNote('');
+                    }}
+                    className="grid grid-cols-2 gap-2 rounded-xl border border-hairline bg-obsidian p-3 sm:grid-cols-12"
+                  >
+                    <input
+                      type="date"
+                      value={sessionDate}
+                      onChange={(e) => setSessionDate(e.target.value)}
+                      className="col-span-2 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink focus:border-brand focus:outline-none sm:col-span-3"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={2000}
+                      value={sessionPages}
+                      onChange={(e) => setSessionPages(Number(e.target.value) || 1)}
+                      placeholder="Pages"
+                      className="rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink tabular-nums focus:border-brand focus:outline-none sm:col-span-2"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={600}
+                      value={sessionMins}
+                      onChange={(e) => setSessionMins(Number(e.target.value) || 30)}
+                      placeholder="Mins"
+                      className="rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink tabular-nums focus:border-brand focus:outline-none sm:col-span-2"
+                    />
+                    <input
+                      type="text"
+                      value={sessionNote}
+                      onChange={(e) => setSessionNote(e.target.value)}
+                      placeholder="Session note (optional)"
+                      className="col-span-2 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink focus:border-brand focus:outline-none sm:col-span-3"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingSession}
+                      className="col-span-2 rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60 sm:col-span-2"
+                    >
+                      {savingSession ? 'Saving...' : '+ Log'}
+                    </button>
+                  </form>
+
+                  {book.sessions && book.sessions.length > 0 && (
+                    <div className="space-y-1.5">
+                      {book.sessions.slice(0, 8).map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-obsidian px-3 py-2 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-mono font-semibold text-brand">{s.sessionDate}</span>
+                            <span className="mx-1.5 text-muted">•</span>
+                            <span className="font-semibold text-mastery tabular-nums">+{s.pagesRead}p</span>
+                            <span className="mx-1 text-muted">({s.minutes}m)</span>
+                            {s.note && <span className="ml-1.5 text-muted">— {s.note}</span>}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => deleteBookSession(book, s.id)}
+                            className="shrink-0 rounded p-1 text-muted hover:text-rose-400"
+                            title="Delete reading session"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {linkedDsa.length > 0 && (
                 <div className="border-t border-hairline pt-4">

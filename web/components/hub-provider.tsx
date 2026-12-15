@@ -55,8 +55,19 @@ type HubContextValue = {
   deleteBook: (book: BookItem) => Promise<void>;
   incrementBookPages: (bookId: string, delta: number) => Promise<void>;
   addBookTakeaway: (bookId: string, title: string, summary: string) => Promise<boolean>;
-  updateBookTakeaway: (book: BookItem, chapterId: number, title: string, summary: string) => Promise<boolean>;
+  updateBookTakeaway: (
+    book: BookItem,
+    chapterId: number,
+    title: string,
+    summary: string,
+    links?: { linkedNoteSlug?: string; linkedProjectSlug?: string }
+  ) => Promise<boolean>;
   deleteBookTakeaway: (book: BookItem, chapterId: number) => Promise<void>;
+  logBookSession: (
+    book: BookItem,
+    input: { sessionDate: string; pagesRead: number; minutes: number; note: string }
+  ) => Promise<boolean>;
+  deleteBookSession: (book: BookItem, sessionId: number) => Promise<void>;
 
   habits: HabitTrack[];
   heatmapData: HeatmapDay[];
@@ -341,19 +352,36 @@ export function HubProvider({
   );
 
   const updateBookTakeaway = useCallback(
-    async (book: BookItem, chapterId: number, title: string, summary: string): Promise<boolean> => {
+    async (
+      book: BookItem,
+      chapterId: number,
+      title: string,
+      summary: string,
+      links?: { linkedNoteSlug?: string; linkedProjectSlug?: string }
+    ): Promise<boolean> => {
       if (!isOwner || !book.dbId) return false;
       try {
         const res = await fetch(`/api/owner/books/${book.dbId}/chapters/${chapterId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, summary }),
+          body: JSON.stringify({
+            title,
+            summary,
+            linkedNoteSlug: links?.linkedNoteSlug?.trim() || null,
+            linkedProjectSlug: links?.linkedProjectSlug?.trim() || null,
+          }),
         });
         if (!res.ok) {
           showToast(`Failed to update chapter takeaway (${res.status})`);
           return false;
         }
-        const updated = (await res.json()) as { id: number; title: string; summary: string };
+        const updated = (await res.json()) as {
+          id: number;
+          title: string;
+          summary: string;
+          linkedNoteSlug?: string | null;
+          linkedProjectSlug?: string | null;
+        };
         setBooks((prev) =>
           prev.map((b) =>
             b.dbId === book.dbId
@@ -370,6 +398,60 @@ export function HubProvider({
       } catch {
         showToast('Network error while updating chapter takeaway');
         return false;
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
+  const logBookSession = useCallback(
+    async (
+      book: BookItem,
+      input: { sessionDate: string; pagesRead: number; minutes: number; note: string }
+    ): Promise<boolean> => {
+      if (!isOwner || !book.dbId) return false;
+      try {
+        const res = await fetch(`/api/owner/books/${book.dbId}/sessions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        if (!res.ok) {
+          showToast(`Failed to log reading session (${res.status})`);
+          return false;
+        }
+        const updated = (await res.json()) as BookItem;
+        setBooks((prev) => prev.map((b) => (b.dbId === book.dbId ? updated : b)));
+        showToast(`Logged +${input.pagesRead} pages in "${updated.title}"`);
+        router.refresh();
+        return true;
+      } catch {
+        showToast('Network error while logging reading session');
+        return false;
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
+  const deleteBookSession = useCallback(
+    async (book: BookItem, sessionId: number) => {
+      if (!isOwner || !book.dbId) return;
+      try {
+        const res = await fetch(`/api/owner/books/${book.dbId}/sessions/${sessionId}`, { method: 'DELETE' });
+        if (!res.ok) {
+          showToast('Failed to delete reading session');
+          return;
+        }
+        setBooks((prev) =>
+          prev.map((b) =>
+            b.dbId === book.dbId
+              ? { ...b, sessions: (b.sessions ?? []).filter((s) => s.id !== sessionId) }
+              : b
+          )
+        );
+        showToast('Removed reading session');
+        router.refresh();
+      } catch {
+        showToast('Network error while deleting reading session');
       }
     },
     [isOwner, router, showToast]
@@ -605,6 +687,8 @@ export function HubProvider({
       addBookTakeaway,
       updateBookTakeaway,
       deleteBookTakeaway,
+      logBookSession,
+      deleteBookSession,
       habits,
       heatmapData,
       createHabit,
@@ -644,6 +728,8 @@ export function HubProvider({
       addBookTakeaway,
       updateBookTakeaway,
       deleteBookTakeaway,
+      logBookSession,
+      deleteBookSession,
       habits,
       heatmapData,
       createHabit,

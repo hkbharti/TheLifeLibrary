@@ -26,6 +26,16 @@ export type BookChapter = {
   id?: number;
   title: string;
   summary: string;
+  linkedNoteSlug?: string | null;
+  linkedProjectSlug?: string | null;
+};
+
+export type BookSession = {
+  id: number;
+  sessionDate: string;
+  pagesRead: number;
+  minutes: number;
+  note: string;
 };
 
 export type BookItem = {
@@ -41,8 +51,10 @@ export type BookItem = {
   category: string;
   publicTakeaway: string;
   quote: string;
+  completedAt?: string | null;
   chapterCount?: number;
   chapters: BookChapter[];
+  sessions?: BookSession[];
   linkedDsaIds: string[];
 };
 

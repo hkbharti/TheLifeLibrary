@@ -85,9 +85,19 @@ class BooksAndHabitsTest {
             long chapterId = Long.parseLong(addedChapter.body().replaceFirst(".*\"id\":(\\d+).*", "$1"));
 
             var updatedChapter = request(client, "PUT", root + "/api/owner/books/" + bookDbId + "/chapters/" + chapterId, "owner-sub",
-                "{\"title\":\"Ch. 4 — Distributed Rate Limiter\",\"summary\":\"Token bucket + Redis Lua atomic counters.\"}");
+                "{\"title\":\"Ch. 4 — Distributed Rate Limiter\",\"summary\":\"Token bucket + Redis Lua atomic counters.\",\"linkedNoteSlug\":\"merge-intervals\",\"linkedProjectSlug\":\"thelifelibrary\"}");
             assertEquals(200, updatedChapter.statusCode());
             assertTrue(updatedChapter.body().contains("Distributed Rate Limiter"));
+            assertTrue(updatedChapter.body().contains("\"linkedNoteSlug\":\"merge-intervals\""));
+            assertTrue(updatedChapter.body().contains("\"linkedProjectSlug\":\"thelifelibrary\""));
+
+            // Log a dated reading session that finishes the book and sets completedAt
+            var loggedRead = request(client, "POST", root + "/api/owner/books/" + bookDbId + "/sessions", "owner-sub",
+                "{\"sessionDate\":\"2026-12-14\",\"pagesRead\":270,\"minutes\":90,\"note\":\"Finished final chapters\"}");
+            assertEquals(201, loggedRead.statusCode());
+            assertTrue(loggedRead.body().contains("\"status\":\"Completed\""));
+            assertTrue(loggedRead.body().contains("\"completedAt\":\"2026-12-14\""));
+            assertTrue(loggedRead.body().contains("Finished final chapters"));
 
             assertEquals(204, request(client, "DELETE", root + "/api/owner/books/" + bookDbId + "/chapters/" + chapterId, "owner-sub", null).statusCode());
             assertEquals(204, request(client, "DELETE", root + "/api/owner/books/" + bookDbId, "owner-sub", null).statusCode());

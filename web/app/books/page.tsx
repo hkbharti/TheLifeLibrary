@@ -167,7 +167,7 @@ export default function BooksPage() {
                             : 'border-progress/30 bg-progress/10 text-progress'
                         }`}
                       >
-                        {isDone ? 'Completed' : 'Currently Reading'}
+                        {isDone ? (book.completedAt ? `Completed • ${book.completedAt}` : 'Completed') : book.status === 'Queued' ? 'Queued' : 'Currently Reading'}
                       </span>
                       <span className="text-xs text-progress">{'★'.repeat(book.rating)}</span>
                     </div>

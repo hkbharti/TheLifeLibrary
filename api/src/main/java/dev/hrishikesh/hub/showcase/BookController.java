@@ -1,5 +1,6 @@
 package dev.hrishikesh.hub.showcase;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -32,12 +33,43 @@ public class BookController {
         int rating,
         String accentColor,
         String publicTakeaway,
-        String quote
+        String quote,
+        LocalDate completedAt
     ) {}
 
-    public record ChapterRow(long id, long bookId, String title, String summary) {}
+    public record ChapterRow(
+        long id,
+        long bookId,
+        String title,
+        String summary,
+        String linkedNoteSlug,
+        String linkedProjectSlug
+    ) {}
 
-    public record BookChapterDto(long id, String title, String summary) {}
+    public record SessionRow(
+        long id,
+        long bookId,
+        LocalDate sessionDate,
+        int pagesRead,
+        int minutes,
+        String note
+    ) {}
+
+    public record BookChapterDto(
+        long id,
+        String title,
+        String summary,
+        String linkedNoteSlug,
+        String linkedProjectSlug
+    ) {}
+
+    public record BookSessionDto(
+        long id,
+        String sessionDate,
+        int pagesRead,
+        int minutes,
+        String note
+    ) {}
 
     public record BookResponse(
         long dbId,
@@ -52,8 +84,10 @@ public class BookController {
         String accentColor,
         String publicTakeaway,
         String quote,
+        String completedAt,
         int chapterCount,
         List<BookChapterDto> chapters,
+        List<BookSessionDto> sessions,
         List<String> linkedDsaIds
     ) {}
 
@@ -71,7 +105,19 @@ public class BookController {
         String quote
     ) {}
 
-    public record ChapterRequest(String title, String summary) {}
+    public record ChapterRequest(
+        String title,
+        String summary,
+        String linkedNoteSlug,
+        String linkedProjectSlug
+    ) {}
+
+    public record ReadingSessionRequest(
+        String sessionDate,
+        Integer pagesRead,
+        Integer minutes,
+        String note
+    ) {}
 
     @GetMapping("/api/public/books")
     public List<BookResponse> listPublic() {
@@ -87,20 +133,21 @@ public class BookController {
     @ResponseStatus(HttpStatus.CREATED)
     public BookResponse create(@RequestBody BookRequest req) {
         ValidatedBook v = validate(req);
+        LocalDate completedAt = "Completed".equals(v.status) ? LocalDate.now() : null;
         try {
             BookRow row = jdbc.sql("""
                 INSERT INTO book_item (
                     slug, title, author, category, status,
                     current_page, total_pages, rating, accent_color,
-                    public_takeaway, quote, updated_at
+                    public_takeaway, quote, completed_at, updated_at
                 ) VALUES (
                     :slug, :title, :author, :category, :status,
                     :currentPage, :totalPages, :rating, :accentColor,
-                    :publicTakeaway, :quote, CURRENT_TIMESTAMP
+                    :publicTakeaway, :quote, :completedAt, CURRENT_TIMESTAMP
                 )
                 RETURNING id, slug, title, author, category, status,
                           current_page, total_pages, rating, accent_color,
-                          public_takeaway, quote
+                          public_takeaway, quote, completed_at
                 """)
                 .param("slug", v.slug)
                 .param("title", v.title)
@@ -113,9 +160,10 @@ public class BookController {
                 .param("accentColor", v.accentColor)
                 .param("publicTakeaway", v.publicTakeaway)
                 .param("quote", v.quote)
+                .param("completedAt", completedAt)
                 .query(BookRow.class)
                 .single();
-            return toResponse(row, List.of(), true);
+            return toResponse(row, List.of(), List.of(), true);
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A book with this slug already exists");
         }
@@ -138,11 +186,15 @@ public class BookController {
                     accent_color = :accentColor,
                     public_takeaway = :publicTakeaway,
                     quote = :quote,
+                    completed_at = CASE
+                        WHEN :status = 'Completed' THEN COALESCE(completed_at, CURRENT_DATE)
+                        ELSE NULL
+                    END,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = :id
                 RETURNING id, slug, title, author, category, status,
                           current_page, total_pages, rating, accent_color,
-                          public_takeaway, quote
+                          public_takeaway, quote, completed_at
                 """)
                 .param("id", id)
                 .param("slug", v.slug)
@@ -159,8 +211,7 @@ public class BookController {
                 .query(BookRow.class)
                 .optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            List<BookChapterDto> chapters = loadChapters(row.id());
-            return toResponse(row, chapters, true);
+            return toResponse(row, loadChapters(row.id()), loadSessions(row.id()), true);
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A book with this slug already exists");
         }
@@ -179,16 +230,18 @@ public class BookController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         ChapterRow ch = jdbc.sql("""
-            INSERT INTO book_chapter (book_id, title, summary)
-            VALUES (:bookId, :title, :summary)
-            RETURNING id, book_id, title, summary
+            INSERT INTO book_chapter (book_id, title, summary, linked_note_slug, linked_project_slug)
+            VALUES (:bookId, :title, :summary, :linkedNoteSlug, :linkedProjectSlug)
+            RETURNING id, book_id, title, summary, linked_note_slug, linked_project_slug
             """)
             .param("bookId", exists)
             .param("title", trim(req.title()))
             .param("summary", trim(req.summary()))
+            .param("linkedNoteSlug", cleanSlugOrNull(req.linkedNoteSlug()))
+            .param("linkedProjectSlug", cleanSlugOrNull(req.linkedProjectSlug()))
             .query(ChapterRow.class)
             .single();
-        return new BookChapterDto(ch.id(), ch.title(), ch.summary());
+        return new BookChapterDto(ch.id(), ch.title(), ch.summary(), ch.linkedNoteSlug(), ch.linkedProjectSlug());
     }
 
     @PutMapping("/api/owner/books/{bookId}/chapters/{chapterId}")
@@ -202,18 +255,23 @@ public class BookController {
         }
         ChapterRow ch = jdbc.sql("""
             UPDATE book_chapter
-            SET title = :title, summary = :summary
+            SET title = :title,
+                summary = :summary,
+                linked_note_slug = :linkedNoteSlug,
+                linked_project_slug = :linkedProjectSlug
             WHERE id = :chapterId AND book_id = :bookId
-            RETURNING id, book_id, title, summary
+            RETURNING id, book_id, title, summary, linked_note_slug, linked_project_slug
             """)
             .param("chapterId", chapterId)
             .param("bookId", bookId)
             .param("title", trim(req.title()))
             .param("summary", trim(req.summary()))
+            .param("linkedNoteSlug", cleanSlugOrNull(req.linkedNoteSlug()))
+            .param("linkedProjectSlug", cleanSlugOrNull(req.linkedProjectSlug()))
             .query(ChapterRow.class)
             .optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        return new BookChapterDto(ch.id(), ch.title(), ch.summary());
+        return new BookChapterDto(ch.id(), ch.title(), ch.summary(), ch.linkedNoteSlug(), ch.linkedProjectSlug());
     }
 
     @DeleteMapping("/api/owner/books/{bookId}/chapters/{chapterId}")
@@ -221,6 +279,83 @@ public class BookController {
     public void deleteChapter(@PathVariable long bookId, @PathVariable long chapterId) {
         int deleted = jdbc.sql("DELETE FROM book_chapter WHERE id = :chapterId AND book_id = :bookId")
             .param("chapterId", chapterId)
+            .param("bookId", bookId)
+            .update();
+        if (deleted == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    @PostMapping("/api/owner/books/{id}/sessions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BookResponse logReadingSession(@PathVariable long id, @RequestBody ReadingSessionRequest req) {
+        if (req == null || req.pagesRead() == null || req.pagesRead() <= 0 || req.pagesRead() > 2000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "pagesRead must be between 1 and 2000");
+        }
+        int mins = req.minutes() != null && req.minutes() > 0 && req.minutes() <= 600 ? req.minutes() : 30;
+        LocalDate date = LocalDate.now();
+        if (!trim(req.sessionDate()).isEmpty()) {
+            try {
+                date = LocalDate.parse(trim(req.sessionDate()));
+            } catch (Exception ex) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sessionDate");
+            }
+        }
+
+        BookRow existing = jdbc.sql("""
+            SELECT id, slug, title, author, category, status,
+                   current_page, total_pages, rating, accent_color,
+                   public_takeaway, quote, completed_at
+            FROM book_item WHERE id = :id
+            """)
+            .param("id", id)
+            .query(BookRow.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        jdbc.sql("""
+            INSERT INTO book_session (book_id, session_date, pages_read, minutes, note)
+            VALUES (:bookId, :sessionDate, :pagesRead, :minutes, :note)
+            """)
+            .param("bookId", existing.id())
+            .param("sessionDate", date)
+            .param("pagesRead", req.pagesRead())
+            .param("minutes", mins)
+            .param("note", trim(req.note()))
+            .update();
+
+        int nextPages = Math.min(existing.totalPages(), existing.currentPage() + req.pagesRead());
+        String nextStatus = nextPages >= existing.totalPages() ? "Completed" : "Reading";
+        LocalDate nextCompleted = "Completed".equals(nextStatus)
+            ? (existing.completedAt() != null ? existing.completedAt() : date)
+            : null;
+
+        BookRow updated = jdbc.sql("""
+            UPDATE book_item SET
+                current_page = :currentPage,
+                status = :status,
+                completed_at = :completedAt,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = :id
+            RETURNING id, slug, title, author, category, status,
+                      current_page, total_pages, rating, accent_color,
+                      public_takeaway, quote, completed_at
+            """)
+            .param("id", existing.id())
+            .param("currentPage", nextPages)
+            .param("status", nextStatus)
+            .param("completedAt", nextCompleted)
+            .query(BookRow.class)
+            .single();
+
+        return toResponse(updated, loadChapters(updated.id()), loadSessions(updated.id()), true);
+    }
+
+    @DeleteMapping("/api/owner/books/{bookId}/sessions/{sessionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteReadingSession(@PathVariable long bookId, @PathVariable long sessionId) {
+        int deleted = jdbc.sql("DELETE FROM book_session WHERE id = :sessionId AND book_id = :bookId")
+            .param("sessionId", sessionId)
             .param("bookId", bookId)
             .update();
         if (deleted == 0) {
@@ -239,39 +374,71 @@ public class BookController {
         }
     }
 
-    private List<BookResponse> loadBooks(boolean includeChapters) {
+    private List<BookResponse> loadBooks(boolean includePrivate) {
         List<BookRow> rows = jdbc.sql("""
             SELECT id, slug, title, author, category, status,
                    current_page, total_pages, rating, accent_color,
-                   public_takeaway, quote
+                   public_takeaway, quote, completed_at
             FROM book_item
             ORDER BY id ASC
             """).query(BookRow.class).list();
 
         List<ChapterRow> allChapters = jdbc.sql(
-            "SELECT id, book_id, title, summary FROM book_chapter ORDER BY id ASC"
+            "SELECT id, book_id, title, summary, linked_note_slug, linked_project_slug FROM book_chapter ORDER BY id ASC"
         ).query(ChapterRow.class).list();
+
+        List<SessionRow> allSessions = includePrivate
+            ? jdbc.sql("SELECT id, book_id, session_date, pages_read, minutes, note FROM book_session ORDER BY session_date DESC, id DESC")
+                .query(SessionRow.class).list()
+            : List.of();
 
         return rows.stream().map(row -> {
             List<BookChapterDto> chs = allChapters.stream()
                 .filter(c -> c.bookId() == row.id())
-                .map(c -> new BookChapterDto(c.id(), c.title(), c.summary()))
+                .map(c -> new BookChapterDto(c.id(), c.title(), c.summary(), c.linkedNoteSlug(), c.linkedProjectSlug()))
                 .toList();
-            return toResponse(row, chs, includeChapters);
+            List<BookSessionDto> sess = allSessions.stream()
+                .filter(s -> s.bookId() == row.id())
+                .map(s -> new BookSessionDto(s.id(), s.sessionDate().toString(), s.pagesRead(), s.minutes(), s.note()))
+                .toList();
+            return toResponse(row, chs, sess, includePrivate);
         }).toList();
     }
 
     private List<BookChapterDto> loadChapters(long bookId) {
-        return jdbc.sql("SELECT id, book_id, title, summary FROM book_chapter WHERE book_id = :bookId ORDER BY id ASC")
+        return jdbc.sql("""
+            SELECT id, book_id, title, summary, linked_note_slug, linked_project_slug
+            FROM book_chapter WHERE book_id = :bookId ORDER BY id ASC
+            """)
             .param("bookId", bookId)
             .query(ChapterRow.class)
             .list()
             .stream()
-            .map(c -> new BookChapterDto(c.id(), c.title(), c.summary()))
+            .map(c -> new BookChapterDto(c.id(), c.title(), c.summary(), c.linkedNoteSlug(), c.linkedProjectSlug()))
             .toList();
     }
 
-    private BookResponse toResponse(BookRow r, List<BookChapterDto> chapters, boolean includeChapters) {
+    private List<BookSessionDto> loadSessions(long bookId) {
+        return jdbc.sql("""
+            SELECT id, book_id, session_date, pages_read, minutes, note
+            FROM book_session WHERE book_id = :bookId
+            ORDER BY session_date DESC, id DESC
+            LIMIT 30
+            """)
+            .param("bookId", bookId)
+            .query(SessionRow.class)
+            .list()
+            .stream()
+            .map(s -> new BookSessionDto(s.id(), s.sessionDate().toString(), s.pagesRead(), s.minutes(), s.note()))
+            .toList();
+    }
+
+    private BookResponse toResponse(
+        BookRow r,
+        List<BookChapterDto> chapters,
+        List<BookSessionDto> sessions,
+        boolean includePrivate
+    ) {
         return new BookResponse(
             r.id(),
             r.slug(),
@@ -285,8 +452,10 @@ public class BookController {
             r.accentColor(),
             r.publicTakeaway(),
             r.quote(),
+            r.completedAt() != null ? r.completedAt().toString() : null,
             chapters.size(),
-            includeChapters ? chapters : List.of(),
+            includePrivate ? chapters : List.of(),
+            includePrivate ? sessions : List.of(),
             List.of()
         );
     }
@@ -342,6 +511,12 @@ public class BookController {
             trim(req.publicTakeaway()),
             trim(req.quote())
         );
+    }
+
+    private static String cleanSlugOrNull(String raw) {
+        String s = trim(raw).toLowerCase(Locale.ROOT);
+        if (s.isEmpty()) return null;
+        return SLUG_PATTERN.matcher(s).matches() ? s : null;
     }
 
     private static String slugify(String input) {
