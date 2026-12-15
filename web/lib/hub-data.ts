@@ -58,12 +58,20 @@ export type BookItem = {
   linkedDsaIds: string[];
 };
 
+export type HabitSessionItem = {
+  id: number;
+  sessionDate: string;
+  minutes: number;
+  note: string;
+};
+
 export type HabitTrack = {
   dbId?: number;
   id: string;
   name: string;
   category: string;
   streak: number;
+  longestStreak?: number;
   weeklyTargetMins: number;
   weeklyActualMins: number;
   accentColor: string;

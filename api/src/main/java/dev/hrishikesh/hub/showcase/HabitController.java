@@ -45,12 +45,19 @@ public class HabitController {
         String name,
         String category,
         int streak,
+        int longestStreak,
         int weeklyTargetMins,
         int weeklyActualMins,
         String accentColor,
         String icon,
         String lastSession
     ) {}
+
+    public record HabitSessionDto(long id, String sessionDate, int minutes, String note) {}
+
+    private record HabitSessionRow(long id, LocalDate sessionDate, int minutes, String note) {}
+
+    private record HabitDateRow(long habitId, LocalDate sessionDate) {}
 
     public record HabitRequest(
         String slug,
@@ -216,19 +223,106 @@ public class HabitController {
             .param("note", note)
             .update();
 
-        int computedStreak = computeTrueStreak(existing.id(), LocalDate.now());
+        return toResponse(recomputeHabitMetrics(existing.id(), note.isEmpty() ? existing.lastSession() : note), true);
+    }
+
+    @GetMapping("/api/owner/habits/{id}/sessions")
+    public List<HabitSessionDto> listSessions(@PathVariable long id) {
+        jdbc.sql("SELECT id FROM habit_track WHERE id = :id")
+            .param("id", id)
+            .query(Long.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        return jdbc.sql("""
+            SELECT id, session_date, minutes, note
+            FROM habit_session
+            WHERE habit_id = :habitId
+            ORDER BY session_date DESC, id DESC
+            LIMIT 30
+            """)
+            .param("habitId", id)
+            .query(HabitSessionRow.class)
+            .list()
+            .stream()
+            .map(r -> new HabitSessionDto(r.id(), r.sessionDate().toString(), r.minutes(), r.note()))
+            .toList();
+    }
+
+    @PutMapping("/api/owner/habits/{id}/sessions/{sessionId}")
+    public HabitResponse updateSession(
+        @PathVariable long id,
+        @PathVariable long sessionId,
+        @RequestBody SessionRequest req
+    ) {
+        int mins = req != null && req.minutes() != null ? req.minutes() : 30;
+        if (mins <= 0 || mins > 600) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minutes must be between 1 and 600");
+        }
+        LocalDate date = LocalDate.now();
+        if (req != null && !trim(req.sessionDate()).isEmpty()) {
+            try {
+                date = LocalDate.parse(trim(req.sessionDate()));
+            } catch (Exception ex) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sessionDate");
+            }
+        }
+        String note = req != null ? trim(req.note()) : "";
+
+        int updatedRows = jdbc.sql("""
+            UPDATE habit_session
+            SET session_date = :sessionDate, minutes = :minutes, note = :note
+            WHERE id = :sessionId AND habit_id = :habitId
+            """)
+            .param("sessionDate", date)
+            .param("minutes", mins)
+            .param("note", note)
+            .param("sessionId", sessionId)
+            .param("habitId", id)
+            .update();
+        if (updatedRows == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return toResponse(recomputeHabitMetrics(id, null), true);
+    }
+
+    @DeleteMapping("/api/owner/habits/{id}/sessions/{sessionId}")
+    public HabitResponse deleteSession(@PathVariable long id, @PathVariable long sessionId) {
+        int deleted = jdbc.sql("DELETE FROM habit_session WHERE id = :sessionId AND habit_id = :habitId")
+            .param("sessionId", sessionId)
+            .param("habitId", id)
+            .update();
+        if (deleted == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return toResponse(recomputeHabitMetrics(id, null), true);
+    }
+
+    private HabitRow recomputeHabitMetrics(long habitId, String fallbackLastSession) {
+        LocalDate today = LocalDate.now();
+        int computedStreak = computeTrueStreak(habitId, today);
         int weeklyMins = jdbc.sql("""
             SELECT COALESCE(SUM(minutes), 0)::int
             FROM habit_session
             WHERE habit_id = :habitId AND session_date >= :weekStart
             """)
-            .param("habitId", existing.id())
-            .param("weekStart", LocalDate.now().minusDays(6))
+            .param("habitId", habitId)
+            .param("weekStart", today.minusDays(6))
             .query(Integer.class)
             .single();
 
-        String updatedNote = note.isEmpty() ? existing.lastSession() : note;
-        HabitRow updated = jdbc.sql("""
+        String latestNote = jdbc.sql("""
+            SELECT note FROM habit_session
+            WHERE habit_id = :habitId AND note <> ''
+            ORDER BY session_date DESC, id DESC
+            LIMIT 1
+            """)
+            .param("habitId", habitId)
+            .query(String.class)
+            .optional()
+            .orElse(fallbackLastSession != null ? fallbackLastSession : "");
+
+        return jdbc.sql("""
             UPDATE habit_track SET
                 weekly_actual_mins = :weeklyMins,
                 streak = :streak,
@@ -238,14 +332,27 @@ public class HabitController {
             RETURNING id, slug, name, category, streak, weekly_target_mins,
                       weekly_actual_mins, accent_color, icon, last_session
             """)
-            .param("id", existing.id())
+            .param("id", habitId)
             .param("weeklyMins", weeklyMins)
             .param("streak", computedStreak)
-            .param("lastSession", updatedNote)
+            .param("lastSession", latestNote)
             .query(HabitRow.class)
             .single();
+    }
 
-        return toResponse(updated, true);
+    private int computeLongestStreak(List<LocalDate> ascendingDates) {
+        if (ascendingDates == null || ascendingDates.isEmpty()) return 0;
+        int best = 1;
+        int cur = 1;
+        for (int i = 1; i < ascendingDates.size(); i++) {
+            if (ascendingDates.get(i).equals(ascendingDates.get(i - 1).plusDays(1))) {
+                cur++;
+                if (cur > best) best = cur;
+            } else if (!ascendingDates.get(i).equals(ascendingDates.get(i - 1))) {
+                cur = 1;
+            }
+        }
+        return best;
     }
 
     private int computeTrueStreak(long habitId, LocalDate today) {
@@ -285,26 +392,58 @@ public class HabitController {
     }
 
     private List<HabitResponse> loadHabits(boolean includePrivateJournal) {
-        return jdbc.sql("""
+        List<HabitRow> rows = jdbc.sql("""
             SELECT id, slug, name, category, streak, weekly_target_mins,
                    weekly_actual_mins, accent_color, icon, last_session
             FROM habit_track
             ORDER BY id ASC
             """)
             .query(HabitRow.class)
-            .list()
-            .stream()
-            .map(r -> toResponse(r, includePrivateJournal))
+            .list();
+
+        List<HabitDateRow> allDates = jdbc.sql("""
+            SELECT DISTINCT habit_id, session_date
+            FROM habit_session
+            ORDER BY habit_id ASC, session_date ASC
+            """)
+            .query(HabitDateRow.class)
+            .list();
+
+        Map<Long, List<LocalDate>> datesByHabit = new HashMap<>();
+        for (HabitDateRow d : allDates) {
+            datesByHabit.computeIfAbsent(d.habitId(), k -> new ArrayList<>()).add(d.sessionDate());
+        }
+
+        return rows.stream()
+            .map(r -> {
+                int longest = Math.max(r.streak(), computeLongestStreak(datesByHabit.get(r.id())));
+                return toResponse(r, longest, includePrivateJournal);
+            })
             .toList();
     }
 
     private HabitResponse toResponse(HabitRow r, boolean includePrivateJournal) {
+        List<LocalDate> dates = jdbc.sql("""
+            SELECT DISTINCT session_date
+            FROM habit_session
+            WHERE habit_id = :habitId
+            ORDER BY session_date ASC
+            """)
+            .param("habitId", r.id())
+            .query(LocalDate.class)
+            .list();
+        int longest = Math.max(r.streak(), computeLongestStreak(dates));
+        return toResponse(r, longest, includePrivateJournal);
+    }
+
+    private HabitResponse toResponse(HabitRow r, int longestStreak, boolean includePrivateJournal) {
         return new HabitResponse(
             r.id(),
             r.slug(),
             r.name(),
             r.category(),
             r.streak(),
+            longestStreak,
             r.weeklyTargetMins(),
             r.weeklyActualMins(),
             r.accentColor(),

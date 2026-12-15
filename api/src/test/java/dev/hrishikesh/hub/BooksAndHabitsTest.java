@@ -148,6 +148,19 @@ class BooksAndHabitsTest {
             assertTrue(heatmap.body().contains("\"date\":\"" + today + "\",\"dsa\":0,\"reading\":0,\"hobbies\":75"));
             assertTrue(heatmap.body().contains("\"date\":\"" + yesterday + "\",\"dsa\":0,\"reading\":0,\"hobbies\":25"));
 
+            // Owner can list, edit (backdate/correct), and delete habit sessions
+            var sessions = request(client, "GET", root + "/api/owner/habits/" + habitDbId + "/sessions", "owner-sub", null);
+            assertEquals(200, sessions.statusCode());
+            assertTrue(sessions.body().contains("Yesterday study"));
+            long firstSessionId = Long.parseLong(sessions.body().replaceFirst(".*?\"id\":(\\d+).*", "$1"));
+            var editedSession = request(client, "PUT", root + "/api/owner/habits/" + habitDbId + "/sessions/" + firstSessionId, "owner-sub",
+                "{\"minutes\":60,\"note\":\"Corrected duration\",\"sessionDate\":\"" + today + "\"}");
+            assertEquals(200, editedSession.statusCode());
+            assertTrue(editedSession.body().contains("\"longestStreak\":2"));
+
+            var deletedSession = request(client, "DELETE", root + "/api/owner/habits/" + habitDbId + "/sessions/" + firstSessionId, "owner-sub", null);
+            assertEquals(200, deletedSession.statusCode());
+
             assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + habitDbId, "owner-sub", null).statusCode());
         }
     }
