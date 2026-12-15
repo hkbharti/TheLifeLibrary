@@ -1,12 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { highlightCodeHtml } from '../lib/hub-data';
 
 function renderInline(text: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  const regex = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  const regex = /(\[\[[a-z0-9-]+\]\]|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -16,7 +17,18 @@ function renderInline(text: string): React.ReactNode[] {
       parts.push(text.slice(lastIndex, match.index));
     }
     const token = match[0];
-    if (token.startsWith('`') && token.endsWith('`')) {
+    if (token.startsWith('[[') && token.endsWith(']]')) {
+      const slug = token.slice(2, -2);
+      parts.push(
+        <Link
+          key={key++}
+          href={`/vault/${slug}`}
+          className="inline-flex items-center rounded border border-brand/35 bg-brand/10 px-1.5 py-0.5 font-mono text-[0.85em] font-medium text-brand transition hover:bg-brand hover:text-brandInk"
+        >
+          [[{slug}]]
+        </Link>
+      );
+    } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(
         <code
           key={key++}

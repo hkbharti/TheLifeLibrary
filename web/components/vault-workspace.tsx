@@ -9,13 +9,16 @@ import {
   Copy,
   Eye,
   EyeOff,
+  History,
   KeyRound,
   Lightbulb,
   Lock,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -23,9 +26,10 @@ import {
   highlightCodeHtml,
   VAULT_CATEGORIES,
 } from '../lib/hub-data';
-import type { Note, NotePayload } from '../lib/vault';
+import type { Note, NotePayload, NoteRevision } from '../lib/vault';
 import { useHub } from './hub-provider';
 import { CodeBlock, MarkdownProse } from './rich-content';
+import VaultExportButton from './vault-export-button';
 
 function DiffBadge({ diff }: { diff: 'Easy' | 'Medium' | 'Hard' }) {
   if (diff === 'Easy') {
@@ -67,6 +71,7 @@ type NoteFormState = {
   spaceComplexity: string;
   body: string;
   edgeCases: string;
+  tagsText: string;
   code: string;
   pythonCode: string;
   published: boolean;
@@ -82,6 +87,7 @@ function emptyNoteForm(): NoteFormState {
     spaceComplexity: 'O(1)',
     body: '',
     edgeCases: '',
+    tagsText: '',
     code: '',
     pythonCode: '',
     published: false,
@@ -98,6 +104,7 @@ function fromNote(n: Note): NoteFormState {
     spaceComplexity: n.spaceComplexity ?? '',
     body: n.body,
     edgeCases: n.edgeCases ?? '',
+    tagsText: (n.tags ?? []).join(', '),
     code: n.code ?? '',
     pythonCode: n.pythonCode ?? '',
     published: n.published !== false,
@@ -132,7 +139,10 @@ export default function VaultWorkspace({
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [slugTouched, setSlugTouched] = useState(false);
-  const [previewTab, setPreviewTab] = useState<'write' | 'preview'>('write');
+  const [previewTab, setPreviewTab] = useState<'write' | 'preview' | 'history'>('write');
+  const [revisions, setRevisions] = useState<NoteRevision[]>([]);
+  const [loadingRevisions, setLoadingRevisions] = useState(false);
+  const [restoringRevId, setRestoringRevId] = useState<number | null>(null);
   const [form, setForm] = useState<NoteFormState>(emptyNoteForm());
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -186,7 +196,8 @@ export default function VaultWorkspace({
         !q ||
         n.title.toLowerCase().includes(q) ||
         n.topic.toLowerCase().includes(q) ||
-        n.body.toLowerCase().includes(q);
+        n.body.toLowerCase().includes(q) ||
+        (n.tags ?? []).some((t) => t.toLowerCase().includes(q));
       return matchTopic && matchQuery;
     });
   }, [dbNotes, query, topic]);
@@ -195,6 +206,7 @@ export default function VaultWorkspace({
     setEditingId(null);
     setSlugTouched(false);
     setPreviewTab('write');
+    setRevisions([]);
     setForm(emptyNoteForm());
     setFormError(null);
     setEditorOpen(true);
@@ -205,9 +217,45 @@ export default function VaultWorkspace({
     setEditingId(note.id);
     setSlugTouched(true);
     setPreviewTab('write');
+    setRevisions([]);
     setForm(fromNote(note));
     setFormError(null);
     setEditorOpen(true);
+  }
+
+  async function loadRevisions(noteId: number) {
+    setLoadingRevisions(true);
+    try {
+      const res = await fetch(`/api/owner/notes/${noteId}/revisions`);
+      if (res.ok) {
+        const data = (await res.json()) as NoteRevision[];
+        setRevisions(Array.isArray(data) ? data : []);
+      }
+    } finally {
+      setLoadingRevisions(false);
+    }
+  }
+
+  async function handleRestoreRevision(rev: NoteRevision) {
+    if (!editingId) return;
+    setRestoringRevId(rev.id);
+    try {
+      const res = await fetch(`/api/owner/notes/${editingId}/revisions/${rev.id}/restore`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        showToast('Failed to restore revision');
+        return;
+      }
+      const restored = (await res.json()) as Note;
+      setDbNotes((prev) => (prev ?? []).map((n) => (n.id === restored.id ? restored : n)));
+      setForm(fromNote(restored));
+      setPreviewTab('write');
+      showToast(`Restored "${restored.title}" from revision #${rev.id}`);
+      router.refresh();
+    } finally {
+      setRestoringRevId(null);
+    }
   }
 
   async function handleSaveNote(e: React.FormEvent) {
@@ -226,6 +274,10 @@ export default function VaultWorkspace({
       timeComplexity: form.timeComplexity.trim(),
       spaceComplexity: form.spaceComplexity.trim(),
       edgeCases: form.edgeCases.trim(),
+      tags: form.tagsText
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
       published: form.published,
     };
 
@@ -282,6 +334,7 @@ export default function VaultWorkspace({
         timeComplexity: note.timeComplexity ?? '',
         spaceComplexity: note.spaceComplexity ?? '',
         edgeCases: note.edgeCases ?? '',
+        tags: note.tags ?? [],
         published: note.published === false,
       };
       const res = await fetch(`/api/owner/notes/${note.id}`, {
@@ -441,16 +494,34 @@ export default function VaultWorkspace({
                       {note.title}
                     </Link>
                     <p className="mt-1 line-clamp-2 text-xs text-muted">{note.body}</p>
+                    {note.tags && note.tags.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {note.tags.slice(0, 4).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setQuery(t)}
+                            className="inline-flex items-center gap-0.5 rounded border border-hairline bg-surface px-1.5 py-0.5 text-[10px] text-muted transition hover:border-brand/50 hover:text-brand"
+                          >
+                            <Tag className="h-2.5 w-2.5 text-brand" />
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline/70 pt-3">
-                    <Link
-                      href={`/vault/${note.slug}`}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
-                    >
-                      Read Note
-                      <ArrowUpRight className="h-3 w-3" />
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/vault/${note.slug}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
+                      >
+                        Read Note
+                        <ArrowUpRight className="h-3 w-3" />
+                      </Link>
+                      <VaultExportButton note={note} compact />
+                    </div>
 
                     {isOwner && note.id && (
                       <div className="flex items-center gap-1">
@@ -845,6 +916,21 @@ export default function VaultWorkspace({
                     >
                       Preview
                     </button>
+                    {editingId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewTab('history');
+                          loadRevisions(editingId);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
+                          previewTab === 'history' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                        }`}
+                      >
+                        <History className="h-3 w-3" />
+                        History
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -868,7 +954,49 @@ export default function VaultWorkspace({
                   </div>
                 )}
 
-                {previewTab === 'preview' ? (
+                {previewTab === 'history' ? (
+                  <div className="space-y-3 rounded-xl border border-hairline bg-obsidian p-4">
+                    <div className="text-xs font-semibold text-ink">
+                      Revision History (saved automatically before each update)
+                    </div>
+                    {loadingRevisions ? (
+                      <p className="py-6 text-center text-xs text-muted">Loading revision history...</p>
+                    ) : revisions.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-muted">
+                        No previous revisions yet. Editing and saving this note will record a snapshot here.
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {revisions.map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="flex flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface p-3.5 sm:flex-row sm:items-center"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-[10px] font-semibold text-brand">Rev #{rev.id}</span>
+                                <span className="text-[11px] text-muted">
+                                  {new Date(rev.savedAt).toLocaleString()}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 truncate text-xs font-semibold text-ink">{rev.title}</div>
+                              <p className="mt-0.5 line-clamp-2 text-[11px] text-muted">{rev.body}</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={restoringRevId === rev.id}
+                              onClick={() => handleRestoreRevision(rev)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk disabled:opacity-60"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              {restoringRevId === rev.id ? 'Restoring...' : 'Restore'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : previewTab === 'preview' ? (
                   <div className="space-y-4 rounded-xl border border-hairline bg-obsidian p-5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded border border-brand/30 bg-brand/15 px-2 py-0.5 text-[10.5px] font-semibold text-brand">
@@ -991,6 +1119,19 @@ export default function VaultWorkspace({
                         value={form.body}
                         onChange={(e) => setForm((prev) => ({ ...prev, body: e.target.value }))}
                         placeholder="Explain the invariant, algorithm steps, and trade-offs..."
+                        className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">
+                        Tags (comma-separated) — supports <code className="font-mono text-brand">[[slug]]</code> backlinks in body
+                      </label>
+                      <input
+                        type="text"
+                        value={form.tagsText}
+                        onChange={(e) => setForm((prev) => ({ ...prev, tagsText: e.target.value }))}
+                        placeholder="e.g., graphs, shortest-path, priority-queue"
                         className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
                       />
                     </div>

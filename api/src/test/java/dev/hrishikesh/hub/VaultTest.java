@@ -82,6 +82,7 @@ class VaultTest {
                   "timeComplexity": "O(E log V)",
                   "spaceComplexity": "O(V + E)",
                   "edgeCases": "Non-negative edge weights only.",
+                  "tags": ["graphs", "heap"],
                   "published": false
                 }
                 """;
@@ -96,12 +97,29 @@ class VaultTest {
 
             long id = Long.parseLong(created.body().replaceFirst(".*\"id\":(\\d+).*", "$1"));
 
-            // 4. Owner publishes note -> appears publicly
-            String pubJson = draftJson.replace("\"published\": false", "\"published\": true");
+            // 4. Owner publishes note with backlink to [[public]] -> appears publicly & creates revision snapshot
+            String pubJson = draftJson
+                .replace("\"published\": false", "\"published\": true")
+                .replace("Use a min-heap keyed by cumulative distance.", "Use a min-heap. Related: [[public]].");
             var published = request(client, "PUT", ownerBase + "/" + id, "owner-sub", pubJson);
             assertEquals(200, published.statusCode());
             assertTrue(published.body().contains("\"published\":true"));
+            assertTrue(published.body().contains("\"graphs\""));
             assertEquals(200, request(client, "GET", pubBase + "/dijkstra-priority-queue", null, null).statusCode());
+
+            // Verify backlink appears on public note detail
+            var publicDetail = request(client, "GET", pubBase + "/public", null, null);
+            assertEquals(200, publicDetail.statusCode());
+            assertTrue(publicDetail.body().contains("dijkstra-priority-queue"));
+
+            // Verify revision history captured previous body & can be restored
+            var revs = request(client, "GET", ownerBase + "/" + id + "/revisions", "owner-sub", null);
+            assertEquals(200, revs.statusCode());
+            assertTrue(revs.body().contains("Use a min-heap keyed by cumulative distance."));
+            long revId = Long.parseLong(revs.body().replaceFirst(".*\"id\":(\\d+).*", "$1"));
+            var restored = request(client, "POST", ownerBase + "/" + id + "/revisions/" + revId + "/restore", "owner-sub", "{}");
+            assertEquals(200, restored.statusCode());
+            assertTrue(restored.body().contains("Use a min-heap keyed by cumulative distance."));
 
             // 5. Owner withdraws note -> disappears publicly
             var withdrawn = request(client, "PUT", ownerBase + "/" + id, "owner-sub", draftJson);

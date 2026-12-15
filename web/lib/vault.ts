@@ -1,6 +1,29 @@
 import { cookies } from 'next/headers';
 import { notes } from './notes';
 
+export type Backlink = {
+  slug: string;
+  title: string;
+  topic: string;
+  published: boolean;
+};
+
+export type NoteRevision = {
+  id: number;
+  noteId: number;
+  title: string;
+  topic: string;
+  body: string;
+  code: string | null;
+  pythonCode: string | null;
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  timeComplexity: string;
+  spaceComplexity: string;
+  edgeCases: string;
+  tags: string[];
+  savedAt: string;
+};
+
 export type Note = {
   id?: number;
   slug: string;
@@ -13,6 +36,8 @@ export type Note = {
   timeComplexity?: string;
   spaceComplexity?: string;
   edgeCases?: string;
+  tags?: string[];
+  backlinks?: Backlink[];
   published?: boolean;
   publishedAt?: string | null;
   updatedAt?: string;
@@ -29,6 +54,7 @@ export type NotePayload = {
   timeComplexity: string;
   spaceComplexity: string;
   edgeCases: string;
+  tags: string[];
   published: boolean;
 };
 

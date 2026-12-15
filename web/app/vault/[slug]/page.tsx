@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Link2, Tag } from 'lucide-react';
 import { ownerSession } from '../../../lib/owner';
 import { getNoteForViewer } from '../../../lib/vault';
 import { CodeBlock, MarkdownProse } from '../../../components/rich-content';
+import VaultExportButton from '../../../components/vault-export-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,16 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ slu
 
   return (
     <article className="animate-view mx-auto max-w-4xl space-y-5">
-      <Link
-        href="/vault"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-brand"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Knowledge Vault
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href="/vault"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-brand"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Knowledge Vault
+        </Link>
+        <VaultExportButton note={note} />
+      </div>
 
       <div className="space-y-5 rounded-2xl border border-hairline bg-surface p-6 sm:p-7">
         <div className="flex flex-wrap items-center gap-2">
@@ -57,6 +61,21 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ slu
         </div>
 
         <h1 className="font-display text-2xl font-extrabold text-ink sm:text-3xl">{note.title}</h1>
+
+        {note.tags && note.tags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {note.tags.map((tag) => (
+              <Link
+                key={tag}
+                href={`/search?q=${encodeURIComponent(tag)}&type=note`}
+                className="inline-flex items-center gap-1 rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-[11px] font-medium text-muted transition hover:border-brand/50 hover:text-brand"
+              >
+                <Tag className="h-3 w-3 text-brand" />
+                #{tag}
+              </Link>
+            ))}
+          </div>
+        )}
 
         {(note.timeComplexity || note.spaceComplexity) && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -95,6 +114,30 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ slu
         {note.pythonCode && (
           <div className="pt-1">
             <CodeBlock code={note.pythonCode} label="Python 3 Implementation" />
+          </div>
+        )}
+
+        {note.backlinks && note.backlinks.length > 0 && (
+          <div className="border-t border-hairline pt-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-brand">
+              <Link2 className="h-3.5 w-3.5" />
+              Backlinks — Referenced by ({note.backlinks.length})
+            </div>
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {note.backlinks.map((bl) => (
+                <Link
+                  key={bl.slug}
+                  href={`/vault/${bl.slug}`}
+                  className="group flex items-center justify-between rounded-xl border border-hairline bg-obsidian p-3 transition hover:border-brand/50"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-ink group-hover:text-brand">{bl.title}</div>
+                    <div className="text-[10.5px] text-muted">{bl.topic}</div>
+                  </div>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted group-hover:text-brand" />
+                </Link>
+              ))}
+            </div>
           </div>
         )}
       </div>
