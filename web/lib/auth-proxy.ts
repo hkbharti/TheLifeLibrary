@@ -10,6 +10,7 @@ export async function proxyAuthRequest(request: Request, targetPath: string): Pr
   const targetUrl = `${api.replace(/\/+$/, '')}${targetPath}${incomingUrl.search}`;
 
   const headers = new Headers();
+  headers.set('x-hub-proxy', '1');
   const cookie = request.headers.get('cookie');
   if (cookie) headers.set('cookie', cookie);
   const contentType = request.headers.get('content-type');

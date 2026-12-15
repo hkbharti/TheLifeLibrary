@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Lock, Shield } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { api, ownerSession } from '../../lib/owner';
+import { LoginAction } from '../../components/login-action';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export default async function Login({
           </span>
           <div>
             <h1 className="font-display text-base font-bold text-ink">Owner Sign-In</h1>
-            <p className="font-mono text-[11px] text-muted">OIDC (Keycloak / Auth0) • Spring Security Session</p>
+            <p className="font-mono text-[11px] text-muted">OIDC Identity Provider • Spring Security Session</p>
           </div>
         </div>
 
@@ -53,7 +54,7 @@ export default async function Login({
               role="alert"
               className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400"
             >
-              Sign-in failed. Please verify Keycloak and Spring API are running and try again.
+              Sign-in failed. Please verify the Identity Provider and API server are reachable and try again.
             </div>
           )}
           {query.signedOut && (
@@ -66,13 +67,7 @@ export default async function Login({
           )}
 
           {api ? (
-            <a
-              href="/oauth2/authorization/hub"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              Continue with Owner OIDC Sign-In
-            </a>
+            <LoginAction />
           ) : (
             <div className="rounded-xl border border-progress/35 bg-progress/10 px-3.5 py-2.5 text-xs text-progress">
               Owner sign-in is unavailable because <code className="font-mono">HUB_API_URL</code> is not configured.

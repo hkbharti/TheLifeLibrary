@@ -1,5 +1,12 @@
 package dev.hrishikesh.hub;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.net.URI;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
@@ -15,9 +22,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 @RestController
@@ -50,6 +59,7 @@ public class OwnerSecurity {
             .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .logout(logout -> logout.logoutSuccessUrl(login + "?signedOut=1").deleteCookies("HUBSESSION"));
         if (clients.getIfAvailable() != null) {
+            http.addFilterBefore(hubProxyOriginFilter(baseUrl), SecurityContextHolderFilter.class);
             http.oauth2Login(oauth -> oauth.failureUrl(login + "?failed=1")
                 .successHandler((request, response, authentication) -> {
                     if (!allowed(authentication.getPrincipal())) {
@@ -69,5 +79,32 @@ public class OwnerSecurity {
     @GetMapping("/api/owner/session")
     public Map<String, String> session(CsrfToken csrf) {
         return Map.of("csrf", csrf.getToken());
+    }
+
+    private OncePerRequestFilter hubProxyOriginFilter(String baseUrl) {
+        URI webUri = URI.create(baseUrl);
+        String scheme = webUri.getScheme();
+        String host = webUri.getHost();
+        int port = webUri.getPort() > 0 ? webUri.getPort() : ("https".equalsIgnoreCase(scheme) ? 443 : 80);
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                            FilterChain chain) throws ServletException, IOException {
+                if ("1".equals(request.getHeader("X-Hub-Proxy")) && host != null && scheme != null) {
+                    HttpServletRequest wrapped = new HttpServletRequestWrapper(request) {
+                        @Override public String getScheme() { return scheme; }
+                        @Override public String getServerName() { return host; }
+                        @Override public int getServerPort() { return port; }
+                        @Override public boolean isSecure() { return "https".equalsIgnoreCase(scheme); }
+                        @Override public StringBuffer getRequestURL() {
+                            return new StringBuffer(baseUrl).append(request.getRequestURI());
+                        }
+                    };
+                    chain.doFilter(wrapped, response);
+                    return;
+                }
+                chain.doFilter(request, response);
+            }
+        };
     }
 }
