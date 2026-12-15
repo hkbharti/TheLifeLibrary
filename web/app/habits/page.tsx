@@ -21,7 +21,7 @@ import { useHub, type NewHabitInput } from '../../components/hub-provider';
 const HABIT_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
 const DAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
-const MONTHS = ['Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function HabitIcon({ icon }: { icon: HabitTrack['icon'] }) {
   if (icon === 'code-2') return <Code2 className="h-4 w-4" />;
@@ -43,6 +43,7 @@ export default function HabitsPage() {
     icon: 'code-2',
   });
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!editingHabit) return;
@@ -83,10 +84,25 @@ export default function HabitsPage() {
     if (ok) setEditingHabit(null);
   }
 
-  const maxStreak = Math.max(...habits.map((h) => h.streak));
+  const maxStreak = habits.length > 0 ? Math.max(...habits.map((h) => h.streak)) : 0;
   const totalHours = useMemo(() => {
     const mins = heatmapData.reduce((acc, d) => acc + d.dsa + d.reading + d.hobbies, 0);
-    return Math.round(mins / 60);
+    return (mins / 60).toFixed(1).replace(/\.0$/, '');
+  }, [heatmapData]);
+
+  const monthLabels = useMemo(() => {
+    const labels: { label: string; col: number }[] = [];
+    let lastMonth = -1;
+    for (let col = 0; col < 52; col++) {
+      const day = heatmapData[col * 7];
+      if (!day) continue;
+      const monthIdx = Number(day.date.slice(5, 7)) - 1;
+      if (monthIdx >= 0 && monthIdx < 12 && monthIdx !== lastMonth) {
+        labels.push({ label: MONTH_NAMES[monthIdx], col });
+        lastMonth = monthIdx;
+      }
+    }
+    return labels;
   }, [heatmapData]);
 
   const { actualWeekly, targetWeekly, weeklyPct } = useMemo(() => {
@@ -95,7 +111,7 @@ export default function HabitsPage() {
     return {
       actualWeekly: actual,
       targetWeekly: target,
-      weeklyPct: Math.min(100, Math.round((actual / target) * 100)),
+      weeklyPct: target > 0 ? Math.min(100, Math.round((actual / target) * 100)) : 0,
     };
   }, [habits]);
 
@@ -142,7 +158,12 @@ export default function HabitsPage() {
       <div className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="font-display text-lg font-bold text-ink">52-Week Contribution &amp; Consistency Heatmap</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-lg font-bold text-ink">52-Week Contribution &amp; Consistency Heatmap</h1>
+              <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10px] font-semibold text-mastery">
+                PostgreSQL Live
+              </span>
+            </div>
             <p className="mt-0.5 text-xs text-muted">
               {isOwner
                 ? 'Filter activity domains or click "+ Log 30m Session" below to update today’s cell & streaks in real time.'
@@ -201,12 +222,12 @@ export default function HabitsPage() {
                   </text>
                 ) : null
               )}
-              {MONTHS.map((m, idx) => {
-                const x = offsetX + idx * 4 * (cellSize + gap);
+              {monthLabels.map(({ label, col }) => {
+                const x = offsetX + col * (cellSize + gap);
                 if (x >= 740) return null;
                 return (
-                  <text key={`${m}-${idx}`} x={x} y={10} fill="var(--t-muted)" fontSize={9}>
-                    {m}
+                  <text key={`${label}-${col}`} x={x} y={10} fill="var(--t-muted)" fontSize={9}>
+                    {label}
                   </text>
                 );
               })}
@@ -351,16 +372,38 @@ export default function HabitsPage() {
                         Edit
                       </button>
                     )}
-                    {h.dbId && (
-                      <button
-                        type="button"
-                        onClick={() => deleteHabit(h)}
-                        className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
-                        title={`Remove ${h.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                    {h.dbId &&
+                      (confirmDeleteId === h.dbId ? (
+                        <div className="flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1">
+                          <span className="text-[11px] font-medium text-rose-400">Delete?</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteId(null);
+                              deleteHabit(h);
+                            }}
+                            className="rounded bg-rose-500 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-600"
+                          >
+                            Yes
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:text-ink"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(h.dbId!)}
+                          className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-rose-500/50 hover:text-rose-400"
+                          title={`Remove ${h.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ))}
                   </div>
                 </div>
               ) : (

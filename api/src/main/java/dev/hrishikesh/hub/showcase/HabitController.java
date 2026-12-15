@@ -1,8 +1,13 @@
 package dev.hrishikesh.hub.showcase;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -57,6 +62,49 @@ public class HabitController {
     ) {}
 
     public record SessionRequest(Integer minutes, String note, String sessionDate) {}
+
+    public record HeatmapDayDto(String date, int dsa, int reading, int hobbies) {}
+
+    private record DailyCategoryRow(LocalDate sessionDate, String category, int totalMins) {}
+
+    @GetMapping("/api/public/habits/heatmap")
+    public List<HeatmapDayDto> heatmap() {
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusDays(363);
+
+        List<DailyCategoryRow> rows = jdbc.sql("""
+            SELECT s.session_date, h.category, SUM(s.minutes)::int AS total_mins
+            FROM habit_session s
+            JOIN habit_track h ON h.id = s.habit_id
+            WHERE s.session_date >= :start AND s.session_date <= :end
+            GROUP BY s.session_date, h.category
+            """)
+            .param("start", start)
+            .param("end", today)
+            .query(DailyCategoryRow.class)
+            .list();
+
+        Map<LocalDate, int[]> byDay = new HashMap<>();
+        for (DailyCategoryRow r : rows) {
+            int[] buckets = byDay.computeIfAbsent(r.sessionDate(), d -> new int[3]);
+            String cat = r.category() == null ? "" : r.category().trim().toLowerCase(Locale.ROOT);
+            if ("reading".equals(cat)) {
+                buckets[1] += r.totalMins();
+            } else if ("hobbies".equals(cat) || "fitness".equals(cat)) {
+                buckets[2] += r.totalMins();
+            } else {
+                buckets[0] += r.totalMins();
+            }
+        }
+
+        List<HeatmapDayDto> out = new ArrayList<>(364);
+        for (int i = 0; i < 364; i++) {
+            LocalDate d = start.plusDays(i);
+            int[] b = byDay.getOrDefault(d, new int[3]);
+            out.add(new HeatmapDayDto(d.toString(), b[0], b[1], b[2]));
+        }
+        return out;
+    }
 
     @GetMapping("/api/public/habits")
     public List<HabitResponse> listPublic() {
@@ -168,11 +216,22 @@ public class HabitController {
             .param("note", note)
             .update();
 
+        int computedStreak = computeTrueStreak(existing.id(), LocalDate.now());
+        int weeklyMins = jdbc.sql("""
+            SELECT COALESCE(SUM(minutes), 0)::int
+            FROM habit_session
+            WHERE habit_id = :habitId AND session_date >= :weekStart
+            """)
+            .param("habitId", existing.id())
+            .param("weekStart", LocalDate.now().minusDays(6))
+            .query(Integer.class)
+            .single();
+
         String updatedNote = note.isEmpty() ? existing.lastSession() : note;
         HabitRow updated = jdbc.sql("""
             UPDATE habit_track SET
-                weekly_actual_mins = weekly_actual_mins + :mins,
-                streak = streak + 1,
+                weekly_actual_mins = :weeklyMins,
+                streak = :streak,
                 last_session = :lastSession,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = :id
@@ -180,12 +239,38 @@ public class HabitController {
                       weekly_actual_mins, accent_color, icon, last_session
             """)
             .param("id", existing.id())
-            .param("mins", mins)
+            .param("weeklyMins", weeklyMins)
+            .param("streak", computedStreak)
             .param("lastSession", updatedNote)
             .query(HabitRow.class)
             .single();
 
         return toResponse(updated, true);
+    }
+
+    private int computeTrueStreak(long habitId, LocalDate today) {
+        List<LocalDate> dates = jdbc.sql("""
+            SELECT DISTINCT session_date
+            FROM habit_session
+            WHERE habit_id = :habitId AND session_date <= :today
+            ORDER BY session_date DESC
+            """)
+            .param("habitId", habitId)
+            .param("today", today)
+            .query(LocalDate.class)
+            .list();
+        if (dates.isEmpty()) return 0;
+
+        Set<LocalDate> set = new HashSet<>(dates);
+        LocalDate cursor = set.contains(today) ? today : (set.contains(today.minusDays(1)) ? today.minusDays(1) : null);
+        if (cursor == null) return 0;
+
+        int streak = 0;
+        while (set.contains(cursor)) {
+            streak++;
+            cursor = cursor.minusDays(1);
+        }
+        return streak;
     }
 
     @DeleteMapping("/api/owner/habits/{id}")
