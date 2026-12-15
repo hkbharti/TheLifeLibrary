@@ -86,7 +86,7 @@ function isoDateOffset(days: number): string {
 
 export default function HabitsPage() {
   const router = useRouter();
-  const { habits, heatmapData, isOwner, logHabitSession, updateHabit, deleteHabit, setAdminModal, showToast } = useHub();
+  const { habits, heatmapData, isOwner, logHabitSession, updateHabit, deleteHabit, resetHabit, setAdminModal, showToast } = useHub();
   const [filter, setFilter] = useState<'All' | 'DSA' | 'Reading' | 'Hobbies'>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [hoveredDay, setHoveredDay] = useState<HeatmapDay | null>(null);
@@ -105,6 +105,12 @@ export default function HabitsPage() {
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [quickBusyId, setQuickBusyId] = useState<string | null>(null);
+
+  // Reset Habit Streak Modal state
+  const [resettingHabit, setResettingHabit] = useState<HabitTrack | null>(null);
+  const [resetMode, setResetMode] = useState<'all' | 'from_date' | 'until_date'>('all');
+  const [resetCutoffDate, setResetCutoffDate] = useState(() => isoDateOffset(0));
+  const [resetting, setResetting] = useState(false);
 
   // Session History & Backdate Modal state
   const [sessionsHabit, setSessionsHabit] = useState<HabitTrack | null>(null);
@@ -845,6 +851,21 @@ export default function HabitsPage() {
                         Edit
                       </button>
                     )}
+                    {h.dbId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResettingHabit(h);
+                          setResetMode('all');
+                          setResetCutoffDate(isoDateOffset(0));
+                        }}
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-progress/60 hover:text-progress"
+                        title={`Reset streak or clear history for ${h.name}`}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset
+                      </button>
+                    )}
                     {h.dbId &&
                       (confirmDeleteId === h.dbId ? (
                         <div className="flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1">
@@ -1367,6 +1388,128 @@ export default function HabitsPage() {
                   </div>
                 )}
               </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* RESET HABIT STREAK / HISTORY MODAL */}
+      {resettingHabit && isOwner && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !resetting) setResettingHabit(null);
+            }}
+          >
+            <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-4">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink">Reset Habit Streak</h2>
+                  <p className="text-xs text-muted">{resettingHabit.name}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => setResettingHabit(null)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+                  aria-label="Close reset habit modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setResetting(true);
+                  const ok = await resetHabit(
+                    resettingHabit,
+                    resetMode,
+                    resetMode === 'all' ? undefined : resetCutoffDate
+                  );
+                  setResetting(false);
+                  if (ok) setResettingHabit(null);
+                }}
+                className="space-y-4 overflow-y-auto p-5"
+              >
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-medium text-muted">Choose Reset Scope</label>
+                  {(
+                    [
+                      ['all', 'Reset Complete Habit (Start Fresh at 0)', 'Clears all logged sessions, resets current & longest streak to 0.'],
+                      ['until_date', 'Reset History Up To a Date (Start → Date)', 'Clears older entries on or before the chosen date; keeps newer logs.'],
+                      ['from_date', 'Reset From a Date Onward (Date → Today)', 'Clears recent entries from the chosen date up to today.'],
+                    ] as const
+                  ).map(([mode, title, desc]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setResetMode(mode)}
+                      className={`w-full rounded-xl border p-3 text-left transition ${
+                        resetMode === mode
+                          ? 'border-progress bg-progress/10 text-ink'
+                          : 'border-hairline bg-obsidian text-muted hover:text-ink'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{title}</div>
+                      <div className="mt-0.5 text-[10.5px] text-muted">{desc}</div>
+                    </button>
+                  ))}
+                </div>
+
+                {resetMode !== 'all' && (
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-[11px] font-medium text-muted">
+                        {resetMode === 'until_date' ? 'Clear logs up to (inclusive)' : 'Clear logs from (inclusive)'}
+                      </label>
+                      <div className="flex gap-1">
+                        {[
+                          ['Today', 0],
+                          ['Yesterday', -1],
+                          ['7d ago', -7],
+                          ['30d ago', -30],
+                        ].map(([label, offset]) => (
+                          <button
+                            key={String(label)}
+                            type="button"
+                            onClick={() => setResetCutoffDate(isoDateOffset(Number(offset)))}
+                            className="rounded bg-obsidian px-1.5 py-0.5 text-[10px] text-muted hover:text-brand"
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="date"
+                      required
+                      value={resetCutoffDate}
+                      onChange={(e) => setResetCutoffDate(e.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 border-t border-hairline pt-3">
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={() => setResettingHabit(null)}
+                    className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={resetting}
+                    className="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-600 disabled:opacity-60"
+                  >
+                    {resetting ? 'Resetting...' : 'Confirm Reset'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>,
           document.body

@@ -658,6 +658,7 @@ function BookDetailModal() {
     dsaEntries,
     isOwner,
     navigateToTarget,
+    addBookTakeaway,
     updateBookTakeaway,
     deleteBookTakeaway,
     logBookSession,
@@ -671,15 +672,29 @@ function BookDetailModal() {
   const [savingChapter, setSavingChapter] = useState(false);
   const [confirmDeleteChapterId, setConfirmDeleteChapterId] = useState<number | null>(null);
 
-  const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [sessionPages, setSessionPages] = useState(20);
-  const [sessionMins, setSessionMins] = useState(30);
+  const [showAddChapter, setShowAddChapter] = useState(false);
+  const [newChapTitle, setNewChapTitle] = useState('');
+  const [newChapSummary, setNewChapSummary] = useState('');
+  const [addingChapter, setAddingChapter] = useState(false);
+
+  const isoOffset = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const [sessionDate, setSessionDate] = useState(() => isoOffset(0));
+  const [sessionPagesStr, setSessionPagesStr] = useState('20');
+  const [sessionMinsStr, setSessionMinsStr] = useState('30');
   const [sessionNote, setSessionNote] = useState('');
   const [savingSession, setSavingSession] = useState(false);
 
   useEffect(() => {
     setEditingChapterId(null);
     setConfirmDeleteChapterId(null);
+    setShowAddChapter(false);
+    setNewChapTitle('');
+    setNewChapSummary('');
   }, [activeBookId]);
 
   if (!activeBookId) return null;
@@ -729,16 +744,93 @@ function BookDetailModal() {
             <p className="mt-1 text-sm text-ink">{book.publicTakeaway}</p>
           </div>
 
-          <blockquote className="rounded-xl border-l-2 border-brand bg-obsidian p-4 text-xs italic leading-relaxed text-ink">
-            {book.quote}
-          </blockquote>
+          {book.quote && (
+            <blockquote className="rounded-xl border-l-2 border-brand bg-obsidian p-4 text-xs italic leading-relaxed text-ink">
+              {book.quote}
+            </blockquote>
+          )}
 
           {isOwner ? (
             <>
               <div className="space-y-3">
-                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
-                  Structured Chapter Takeaways (Owner Full Content)
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
+                    Chapter Takeaways ({book.chapters.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddChapter((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-progress px-2.5 py-1 text-[11px] font-semibold text-obsidian transition hover:opacity-90"
+                  >
+                    {showAddChapter ? 'Close Form' : '+ Add Chapter Takeaway'}
+                  </button>
+                </div>
+
+                {(showAddChapter || book.chapters.length === 0) && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!newChapTitle.trim() || !newChapSummary.trim()) return;
+                      setAddingChapter(true);
+                      const ok = await addBookTakeaway(book.id, newChapTitle.trim(), newChapSummary.trim());
+                      setAddingChapter(false);
+                      if (ok) {
+                        setNewChapTitle('');
+                        setNewChapSummary('');
+                        setShowAddChapter(false);
+                      }
+                    }}
+                    className="space-y-2.5 rounded-xl border border-progress/35 bg-obsidian p-3.5"
+                  >
+                    <div className="text-[11px] font-semibold text-progress">
+                      New Chapter Takeaway for &ldquo;{book.title}&rdquo;
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-medium text-muted">
+                        Chapter / Section Heading *
+                      </label>
+                      <input
+                        required
+                        type="text"
+                        value={newChapTitle}
+                        onChange={(e) => setNewChapTitle(e.target.value)}
+                        placeholder="e.g., Ch. 1 — The Lovers / Key Lesson"
+                        className="w-full rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-medium text-muted">
+                        Takeaway Summary *
+                      </label>
+                      <textarea
+                        required
+                        rows={2}
+                        value={newChapSummary}
+                        onChange={(e) => setNewChapSummary(e.target.value)}
+                        placeholder="Write the core insight, quote, or lesson from this chapter..."
+                        className="w-full rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      {book.chapters.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddChapter(false)}
+                          className="rounded-lg border border-hairline bg-surface px-3 py-1 text-[11px] text-muted hover:text-ink"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={addingChapter}
+                        className="rounded-lg bg-progress px-3.5 py-1.5 text-[11px] font-semibold text-obsidian hover:opacity-90 disabled:opacity-60"
+                      >
+                        {addingChapter ? 'Saving...' : 'Save Chapter Takeaway'}
+                      </button>
+                    </div>
+                  </form>
+                )}
                 {book.chapters.map((ch, idx) => {
                   const isEditing = ch.id !== undefined && editingChapterId === ch.id;
                   return (
@@ -908,56 +1000,151 @@ function BookDetailModal() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
+                      const pages = Math.max(1, parseInt(sessionPagesStr, 10) || 1);
+                      const mins = Math.max(1, parseInt(sessionMinsStr, 10) || 15);
                       setSavingSession(true);
                       const ok = await logBookSession(book, {
                         sessionDate,
-                        pagesRead: Math.max(1, sessionPages || 1),
-                        minutes: Math.max(1, sessionMins || 30),
+                        pagesRead: pages,
+                        minutes: mins,
                         note: sessionNote.trim(),
                       });
                       setSavingSession(false);
                       if (ok) setSessionNote('');
                     }}
-                    className="grid grid-cols-2 gap-2 rounded-xl border border-hairline bg-obsidian p-3 sm:grid-cols-12"
+                    className="space-y-3 rounded-xl border border-hairline bg-obsidian p-3.5"
                   >
-                    <input
-                      type="date"
-                      value={sessionDate}
-                      onChange={(e) => setSessionDate(e.target.value)}
-                      className="col-span-2 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink focus:border-brand focus:outline-none sm:col-span-3"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={2000}
-                      value={sessionPages}
-                      onChange={(e) => setSessionPages(Number(e.target.value) || 1)}
-                      placeholder="Pages"
-                      className="rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink tabular-nums focus:border-brand focus:outline-none sm:col-span-2"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={600}
-                      value={sessionMins}
-                      onChange={(e) => setSessionMins(Number(e.target.value) || 30)}
-                      placeholder="Mins"
-                      className="rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink tabular-nums focus:border-brand focus:outline-none sm:col-span-2"
-                    />
-                    <input
-                      type="text"
-                      value={sessionNote}
-                      onChange={(e) => setSessionNote(e.target.value)}
-                      placeholder="Session note (optional)"
-                      className="col-span-2 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px] text-ink focus:border-brand focus:outline-none sm:col-span-3"
-                    />
-                    <button
-                      type="submit"
-                      disabled={savingSession}
-                      className="col-span-2 rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60 sm:col-span-2"
-                    >
-                      {savingSession ? 'Saving...' : '+ Log'}
-                    </button>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                      <div className="sm:col-span-4">
+                        <div className="mb-1 flex items-center justify-between">
+                          <label className="text-[10.5px] font-medium text-muted">Session Date</label>
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setSessionDate(isoOffset(0))}
+                              className={`rounded px-1.5 py-0.5 text-[9.5px] font-medium ${
+                                sessionDate === isoOffset(0)
+                                  ? 'bg-brand/20 text-brand'
+                                  : 'bg-surface text-muted hover:text-ink'
+                              }`}
+                            >
+                              Today
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSessionDate(isoOffset(-1))}
+                              className={`rounded px-1.5 py-0.5 text-[9.5px] font-medium ${
+                                sessionDate === isoOffset(-1)
+                                  ? 'bg-brand/20 text-brand'
+                                  : 'bg-surface text-muted hover:text-ink'
+                              }`}
+                            >
+                              Yest.
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="date"
+                          required
+                          value={sessionDate}
+                          onChange={(e) => setSessionDate(e.target.value)}
+                          className="w-full rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <div className="mb-1 flex items-center justify-between">
+                          <label className="text-[10.5px] font-medium text-muted">Pages Read</label>
+                          <div className="flex gap-1">
+                            {['10', '20', '30'].map((p) => (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => setSessionPagesStr(p)}
+                                className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] ${
+                                  sessionPagesStr === p
+                                    ? 'bg-mastery text-obsidian font-semibold'
+                                    : 'bg-surface text-muted hover:text-ink'
+                                }`}
+                              >
+                                +{p}p
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={2000}
+                          required
+                          value={sessionPagesStr}
+                          onChange={(e) => setSessionPagesStr(e.target.value)}
+                          placeholder="e.g. 20"
+                          className="w-full rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <div className="mb-1 flex items-center justify-between">
+                          <label className="text-[10.5px] font-medium text-muted">Minutes Spent</label>
+                          <div className="flex gap-1">
+                            {['15', '30', '45'].map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => setSessionMinsStr(m)}
+                                className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] ${
+                                  sessionMinsStr === m
+                                    ? 'bg-brand text-brandInk font-semibold'
+                                    : 'bg-surface text-muted hover:text-ink'
+                                }`}
+                              >
+                                {m}m
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={600}
+                          required
+                          value={sessionMinsStr}
+                          onChange={(e) => setSessionMinsStr(e.target.value)}
+                          placeholder="e.g. 30"
+                          className="w-full rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                      <div className="flex-1">
+                        <label className="mb-1 block text-[10.5px] font-medium text-muted">
+                          Reading Note (optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={sessionNote}
+                          onChange={(e) => setSessionNote(e.target.value)}
+                          placeholder="e.g., Finished Ch. 2 — loved the café rule twist"
+                          className="w-full rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={savingSession}
+                        className="shrink-0 rounded-lg bg-brand px-4 py-1.5 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60"
+                      >
+                        {savingSession
+                          ? 'Saving...'
+                          : `+ Log (${book.currentPage} → ${Math.min(
+                              book.totalPages,
+                              book.currentPage + (parseInt(sessionPagesStr, 10) || 0)
+                            )}/${book.totalPages}p)`}
+                      </button>
+                    </div>
                   </form>
 
                   {book.sessions && book.sessions.length > 0 && (

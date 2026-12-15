@@ -84,6 +84,8 @@ public class HabitController {
 
     public record SessionRequest(Integer minutes, String note, String sessionDate, String mood, String status) {}
 
+    public record ResetHabitRequest(String mode, String cutoffDate) {}
+
     public record HeatmapDayDto(String date, int dsa, int reading, int hobbies) {}
 
     private record DailyCategoryRow(LocalDate sessionDate, String category, int totalMins) {}
@@ -334,6 +336,36 @@ public class HabitController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return toResponse(recomputeHabitMetrics(id, null), true);
+    }
+
+    @PostMapping("/api/owner/habits/{id}/reset")
+    public HabitResponse resetHabit(@PathVariable long id, @RequestBody(required = false) ResetHabitRequest req) {
+        jdbc.sql("SELECT id FROM habit_track WHERE id = :id")
+            .param("id", id)
+            .query(Long.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        String mode = req != null ? trim(req.mode()).toLowerCase(Locale.ROOT) : "all";
+        if ("from_date".equals(mode)) {
+            LocalDate cutoff = parseDateOrToday(req.cutoffDate());
+            jdbc.sql("DELETE FROM habit_session WHERE habit_id = :habitId AND session_date >= :cutoff")
+                .param("habitId", id)
+                .param("cutoff", cutoff)
+                .update();
+        } else if ("until_date".equals(mode)) {
+            LocalDate cutoff = parseDateOrToday(req.cutoffDate());
+            jdbc.sql("DELETE FROM habit_session WHERE habit_id = :habitId AND session_date <= :cutoff")
+                .param("habitId", id)
+                .param("cutoff", cutoff)
+                .update();
+        } else {
+            jdbc.sql("DELETE FROM habit_session WHERE habit_id = :habitId")
+                .param("habitId", id)
+                .update();
+        }
+
+        return toResponse(recomputeHabitMetrics(id, ""), true);
     }
 
     private HabitRow recomputeHabitMetrics(long habitId, String fallbackLastSession) {

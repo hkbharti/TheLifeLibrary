@@ -83,6 +83,7 @@ type HubContextValue = {
   createHabit: (input: NewHabitInput) => Promise<boolean>;
   updateHabit: (habit: HabitTrack, input: NewHabitInput) => Promise<boolean>;
   deleteHabit: (habit: HabitTrack) => Promise<void>;
+  resetHabit: (habit: HabitTrack, mode: 'all' | 'from_date' | 'until_date', cutoffDate?: string) => Promise<boolean>;
   logHabitSession: (habitId: string, mins: number, customNote?: string, opts?: LogHabitOptions) => Promise<boolean>;
 
   briefOpen: boolean;
@@ -552,6 +553,36 @@ export function HubProvider({
     [isOwner, router, showToast]
   );
 
+  const resetHabit = useCallback(
+    async (habit: HabitTrack, mode: 'all' | 'from_date' | 'until_date', cutoffDate?: string): Promise<boolean> => {
+      if (!isOwner || !habit.dbId) return false;
+      try {
+        const res = await fetch(`/api/owner/habits/${habit.dbId}/reset`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode, cutoffDate }),
+        });
+        if (!res.ok) {
+          showToast(`Failed to reset habit (${res.status})`);
+          return false;
+        }
+        const updated = (await res.json()) as HabitTrack;
+        setHabits((prev) => prev.map((h) => (h.dbId === habit.dbId ? updated : h)));
+        showToast(
+          mode === 'all'
+            ? `Reset "${updated.name}" completely — fresh start from 0!`
+            : `Reset "${updated.name}" (${mode === 'until_date' ? `up to ${cutoffDate}` : `from ${cutoffDate}`}) — streak is now ${updated.streak}d`
+        );
+        router.refresh();
+        return true;
+      } catch {
+        showToast('Network error while resetting habit');
+        return false;
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
   const deleteHabit = useCallback(
     async (habit: HabitTrack) => {
       if (!isOwner || !habit.dbId) return;
@@ -738,6 +769,7 @@ export function HubProvider({
       createHabit,
       updateHabit,
       deleteHabit,
+      resetHabit,
       logHabitSession,
       briefOpen,
       setBriefOpen,
@@ -779,6 +811,7 @@ export function HubProvider({
       createHabit,
       updateHabit,
       deleteHabit,
+      resetHabit,
       logHabitSession,
       briefOpen,
       commandOpen,

@@ -26,6 +26,8 @@ export default function BooksPage() {
   });
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [curPageStr, setCurPageStr] = useState('0');
+  const [totPagesStr, setTotPagesStr] = useState('300');
 
   useEffect(() => {
     if (!editingBook) return;
@@ -55,17 +57,23 @@ export default function BooksPage() {
       publicTakeaway: book.publicTakeaway,
       quote: book.quote,
     });
+    setCurPageStr(String(book.currentPage));
+    setTotPagesStr(String(book.totalPages));
   }
 
   async function handleSaveBook(e: React.FormEvent) {
     e.preventDefault();
     if (!editingBook || !form.title.trim() || !form.author.trim()) return;
+    const totalPages = Math.max(1, parseInt(totPagesStr, 10) || 300);
+    const currentPage = Math.max(0, Math.min(totalPages, parseInt(curPageStr, 10) || 0));
     setSaving(true);
     const ok = await updateBook(editingBook, {
       ...form,
       title: form.title.trim(),
       author: form.author.trim(),
       category: form.category.trim() || 'Engineering',
+      currentPage,
+      totalPages,
       publicTakeaway: form.publicTakeaway.trim(),
       quote: form.quote.trim(),
     });
@@ -214,7 +222,7 @@ export default function BooksPage() {
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
                     >
                       <FileText className="h-3.5 w-3.5" />
-                      Chapter Takeaways ({book.chapters.length})
+                      Takeaways ({book.chapters.length}) &amp; Journal
                     </button>
                     <div className="flex items-center gap-2">
                       {!isDone ? (
@@ -392,21 +400,23 @@ export default function BooksPage() {
                     <label className="mb-1 block text-[11px] font-medium text-muted">Current Page</label>
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={0}
-                      max={form.totalPages}
-                      value={form.currentPage}
-                      onChange={(e) => setForm((prev) => ({ ...prev, currentPage: Math.max(0, Number(e.target.value) || 0) }))}
-                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
+                      max={parseInt(totPagesStr, 10) || 3000}
+                      value={curPageStr}
+                      onChange={(e) => setCurPageStr(e.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-muted">Total Pages</label>
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={1}
-                      value={form.totalPages}
-                      onChange={(e) => setForm((prev) => ({ ...prev, totalPages: Math.max(1, Number(e.target.value) || 1) }))}
-                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
+                      value={totPagesStr}
+                      onChange={(e) => setTotPagesStr(e.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs text-ink tabular-nums focus:border-brand focus:outline-none"
                     />
                   </div>
                   <div className="col-span-2 sm:col-span-1">

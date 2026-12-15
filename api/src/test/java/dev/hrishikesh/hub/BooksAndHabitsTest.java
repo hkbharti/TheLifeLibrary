@@ -204,6 +204,13 @@ class BooksAndHabitsTest {
             assertTrue(slipToday.body().contains("\"loggedToday\":false"));
             assertTrue(slipToday.body().contains("\"streak\":0"));
 
+            // Reset habit completely -> streak and weekly actual reset to 0
+            var resetAll = request(client, "POST", root + "/api/owner/habits/" + quitId + "/reset", "owner-sub",
+                "{\"mode\":\"all\"}");
+            assertEquals(200, resetAll.statusCode());
+            assertTrue(resetAll.body().contains("\"streak\":0"));
+            assertTrue(resetAll.body().contains("\"longestStreak\":0"));
+
             assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + quitId, "owner-sub", null).statusCode());
         }
     }
