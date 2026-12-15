@@ -32,9 +32,11 @@ You can import [`render.yaml`](../render.yaml) via **Render → New → Blueprin
      - `HUB_WEB_URL=https://<your-web>.onrender.com`
      - `HUB_COOKIE_SECURE=true`
      - `HUB_OWNER=<your-oidc-subject-uuid>`
-     - `SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_OIDC_ISSUER_URI`
-     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_OIDC_CLIENT_ID`
-     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_OIDC_CLIENT_SECRET`
+     - `SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_HUB_ISSUER_URI`
+     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_CLIENT_ID`
+     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_CLIENT_SECRET`
+     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_SCOPE=openid,profile,email`
+     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_REDIRECT_URI=https://<your-web>.onrender.com/login/oauth2/code/hub`
      - `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI`
 3. **Web Service 2 — `thelifelibrary-web`**
    - Source: **Existing Image** → `ghcr.io/hkbharti/thelifelibrary-web:latest`
@@ -73,8 +75,8 @@ If you prefer self-hosting on DigitalOcean, Hetzner, AWS EC2, or Oracle Free Tie
 
 ---
 
-## OIDC / Keycloak Production Checklist
-- **Valid Redirect URI:** `https://<api-domain>/login/oauth2/code/oidc`
-- **Valid Post Logout Redirect URI:** `https://<web-domain>/login?signedOut=1`
-- **Web Origins:** `https://<web-domain>`
-- Copy your owner user's **subject UUID** into `HUB_OWNER` so only your account passes `OwnerSecurity`.
+## OIDC / Auth0 / Keycloak Production Checklist
+- **Allowed Callback / Redirect URI:** `https://<web-domain>/login/oauth2/code/hub` (proxied first-party to `thelifelibrary-api` so `HUBSESSION` stays first-party on the web origin)
+- **Allowed Logout / Post Logout Redirect URI:** `https://<web-domain>/login?signedOut=1`
+- **Allowed Web Origins:** `https://<web-domain>`
+- Copy your owner user's exact OIDC subject (`sub` — in Auth0, the **User ID** such as `auth0|...`) into `HUB_OWNER` so only your account passes `OwnerSecurity`.

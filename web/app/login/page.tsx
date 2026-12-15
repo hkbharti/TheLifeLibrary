@@ -29,7 +29,7 @@ export default async function Login({
           </span>
           <div>
             <h1 className="font-display text-base font-bold text-ink">Owner Sign-In</h1>
-            <p className="font-mono text-[11px] text-muted">Keycloak OIDC • Spring Security Session</p>
+            <p className="font-mono text-[11px] text-muted">OIDC (Keycloak / Auth0) • Spring Security Session</p>
           </div>
         </div>
 
@@ -67,11 +67,11 @@ export default async function Login({
 
           {api ? (
             <a
-              href={`${api}/oauth2/authorization/hub`}
+              href="/oauth2/authorization/hub"
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white"
             >
               <Lock className="h-3.5 w-3.5" />
-              Continue with Keycloak
+              Continue with Owner OIDC Sign-In
             </a>
           ) : (
             <div className="rounded-xl border border-progress/35 bg-progress/10 px-3.5 py-2.5 text-xs text-progress">

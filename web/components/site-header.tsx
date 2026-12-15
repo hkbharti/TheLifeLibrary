@@ -186,7 +186,7 @@ export default function SiteHeader() {
             {isOwner && apiUrl && csrf && (
               <>
                 <span className="hidden sm:block h-5 w-px bg-hairline" aria-hidden="true" />
-                <form method="post" action={`${apiUrl}/logout`} className="shrink-0">
+                <form method="post" action="/logout" className="shrink-0">
                   <input type="hidden" name="_csrf" value={csrf} />
                   <button
                     type="submit"
