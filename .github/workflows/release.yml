@@ -52,6 +52,9 @@ jobs:
           docker push "${API_REPO}:latest"
           docker push "${WEB_REPO}:${{ steps.meta.outputs.sha }}"
           docker push "${WEB_REPO}:latest"
+          echo "Published identifiable image versions:"
+          docker inspect --format='  API: {{index .RepoDigests 0}}' "${API_REPO}:${{ steps.meta.outputs.sha }}"
+          docker inspect --format='  WEB: {{index .RepoDigests 0}}' "${WEB_REPO}:${{ steps.meta.outputs.sha }}"
 
       - name: Trigger Render Deploy Hooks (if configured)
         env:

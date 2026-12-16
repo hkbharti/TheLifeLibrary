@@ -75,8 +75,8 @@ for i in $(seq 1 30); do
   sleep 2
 done
 
-echo "==> Checking Next.js SSR pages..."
-for path in "/" "/projects" "/search?q=java" "/resume" "/sitemap.xml"; do
+echo "==> Checking Next.js SSR pages & first-party proxy routes..."
+for path in "/" "/projects" "/books" "/habits" "/login" "/search?q=java" "/resume" "/sitemap.xml"; do
   STATUS="$(curl -fsS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 2 --retry-all-errors "${WEB_BASE}${path}")"
   if [[ "${STATUS}" != "200" ]]; then
     echo "ERROR: Expected 200 for ${WEB_BASE}${path}, got ${STATUS}" >&2
@@ -85,5 +85,18 @@ for path in "/" "/projects" "/search?q=java" "/resume" "/sitemap.xml"; do
   fi
   echo "    ${path} -> ${STATUS}"
 done
+
+HEALTH_PROXY="$(curl -fsS "${WEB_BASE}/api/health")"
+echo "${HEALTH_PROXY}" | grep -q '"ready":true' || {
+  echo "ERROR: Expected ready:true from ${WEB_BASE}/api/health, got: ${HEALTH_PROXY}" >&2
+  exit 1
+}
+
+WEB_OWNER_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${WEB_BASE}/api/owner/notes")"
+if [[ "${WEB_OWNER_STATUS}" != "401" ]]; then
+  echo "ERROR: Expected 401 on anonymous ${WEB_BASE}/api/owner/notes, got ${WEB_OWNER_STATUS}" >&2
+  exit 1
+fi
+echo "    /api/health -> ready:true, anonymous /api/owner/notes -> 401"
 
 echo "==> All container smoke tests passed!"

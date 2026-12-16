@@ -41,6 +41,7 @@ export type Note = {
   published?: boolean;
   publishedAt?: string | null;
   updatedAt?: string;
+  version?: number;
 };
 
 export type NotePayload = {
@@ -56,6 +57,7 @@ export type NotePayload = {
   edgeCases: string;
   tags: string[];
   published: boolean;
+  expectedVersion?: number;
 };
 
 const api = process.env.HUB_API_URL?.replace(/\/$/, '');

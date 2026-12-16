@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -288,6 +289,7 @@ public class BookController {
 
     @PostMapping("/api/owner/books/{id}/sessions")
     @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
     public BookResponse logReadingSession(@PathVariable long id, @RequestBody ReadingSessionRequest req) {
         if (req == null || req.pagesRead() == null || req.pagesRead() <= 0 || req.pagesRead() > 2000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "pagesRead must be between 1 and 2000");
@@ -302,11 +304,13 @@ public class BookController {
             }
         }
 
+        // Lock the book row so concurrent reading sessions serialize atomically without lost updates.
         BookRow existing = jdbc.sql("""
             SELECT id, slug, title, author, category, status,
                    current_page, total_pages, rating, accent_color,
                    public_takeaway, quote, completed_at
             FROM book_item WHERE id = :id
+            FOR UPDATE
             """)
             .param("id", id)
             .query(BookRow.class)
@@ -352,15 +356,61 @@ public class BookController {
     }
 
     @DeleteMapping("/api/owner/books/{bookId}/sessions/{sessionId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteReadingSession(@PathVariable long bookId, @PathVariable long sessionId) {
-        int deleted = jdbc.sql("DELETE FROM book_session WHERE id = :sessionId AND book_id = :bookId")
+    @Transactional
+    public BookResponse deleteReadingSession(@PathVariable long bookId, @PathVariable long sessionId) {
+        BookRow existing = jdbc.sql("""
+            SELECT id, slug, title, author, category, status,
+                   current_page, total_pages, rating, accent_color,
+                   public_takeaway, quote, completed_at
+            FROM book_item WHERE id = :id
+            FOR UPDATE
+            """)
+            .param("id", bookId)
+            .query(BookRow.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        Integer deletedPages = jdbc.sql("""
+            DELETE FROM book_session
+            WHERE id = :sessionId AND book_id = :bookId
+            RETURNING pages_read
+            """)
             .param("sessionId", sessionId)
             .param("bookId", bookId)
-            .update();
-        if (deleted == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            .query(Integer.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        int nextPages = Math.max(0, existing.currentPage() - deletedPages);
+        String nextStatus;
+        LocalDate nextCompleted;
+        if (nextPages >= existing.totalPages()) {
+            nextStatus = "Completed";
+            nextCompleted = existing.completedAt();
+        } else {
+            nextStatus = "Completed".equals(existing.status()) ? "Reading" : existing.status();
+            nextCompleted = null;
         }
+
+        BookRow updated = jdbc.sql("""
+            UPDATE book_item SET
+                current_page = :currentPage,
+                status = :status,
+                completed_at = :completedAt,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = :id
+            RETURNING id, slug, title, author, category, status,
+                      current_page, total_pages, rating, accent_color,
+                      public_takeaway, quote, completed_at
+            """)
+            .param("id", existing.id())
+            .param("currentPage", nextPages)
+            .param("status", nextStatus)
+            .param("completedAt", nextCompleted)
+            .query(BookRow.class)
+            .single();
+
+        return toResponse(updated, loadChapters(updated.id()), loadSessions(updated.id()), true);
     }
 
     @DeleteMapping("/api/owner/books/{id}")

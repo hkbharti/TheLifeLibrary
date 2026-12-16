@@ -120,6 +120,18 @@ class VaultTest {
             var restored = request(client, "POST", ownerBase + "/" + id + "/revisions/" + revId + "/restore", "owner-sub", "{}");
             assertEquals(200, restored.statusCode());
             assertTrue(restored.body().contains("Use a min-heap keyed by cumulative distance."));
+            assertTrue(restored.body().contains("\"version\":3"));
+
+            // Stale expectedVersion (simulating second open tab) returns 409 Conflict and records NO extra revision
+            var revsBeforeConflict = request(client, "GET", ownerBase + "/" + id + "/revisions", "owner-sub", null).body();
+            String staleUpdate = draftJson.replace("\"published\": false", "\"published\": false, \"expectedVersion\": 1");
+            assertEquals(409, request(client, "PUT", ownerBase + "/" + id, "owner-sub", staleUpdate).statusCode());
+
+            // Rejected update (duplicate slug "public") rolls back transaction and records NO extra revision
+            String dupSlugUpdate = draftJson.replace("\"slug\": \"dijkstra-priority-queue\"", "\"slug\": \"public\"");
+            assertEquals(409, request(client, "PUT", ownerBase + "/" + id, "owner-sub", dupSlugUpdate).statusCode());
+            var revsAfterConflicts = request(client, "GET", ownerBase + "/" + id + "/revisions", "owner-sub", null).body();
+            assertEquals(revsBeforeConflict, revsAfterConflicts, "Failed/conflicting updates must not leave extra revisions");
 
             // 5. Owner withdraws note -> disappears publicly
             var withdrawn = request(client, "PUT", ownerBase + "/" + id, "owner-sub", draftJson);

@@ -5,11 +5,12 @@ import { createPortal } from 'react-dom';
 import { Eye, FileText, Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { BookItem } from '../../lib/hub-data';
 import { useHub, type NewBookInput } from '../../components/hub-provider';
+import { ApiOutageBanner } from '../../components/api-outage-banner';
 
 const BOOK_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
 export default function BooksPage() {
-  const { books, isOwner, setActiveBookId, incrementBookPages, updateBook, deleteBook, setAdminModal } = useHub();
+  const { books, booksUnavailable, isOwner, setActiveBookId, incrementBookPages, updateBook, deleteBook, setAdminModal } = useHub();
   const [filter, setFilter] = useState<'All' | 'Reading' | 'Completed' | 'Queued'>('All');
   const [editingBook, setEditingBook] = useState<BookItem | null>(null);
   const [form, setForm] = useState<NewBookInput>({
@@ -85,6 +86,7 @@ export default function BooksPage() {
 
   return (
     <section className="animate-view space-y-5">
+      {booksUnavailable && <ApiOutageBanner section="Bookshelf" />}
       <div className="flex flex-col gap-3 rounded-2xl border border-hairline bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">

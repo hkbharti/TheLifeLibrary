@@ -1,0 +1,2 @@
+ALTER TABLE vault_note
+    ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1;

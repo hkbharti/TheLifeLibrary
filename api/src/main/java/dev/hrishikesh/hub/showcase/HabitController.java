@@ -1,6 +1,8 @@
 package dev.hrishikesh.hub.showcase;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +11,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,9 +29,26 @@ public class HabitController {
     private static final List<String> ALLOWED_TRACKING_TYPES = List.of("duration", "check", "quit", "count");
 
     private final JdbcClient jdbc;
+    private final Clock clock;
 
-    public HabitController(JdbcClient jdbc) {
+    public HabitController(
+        JdbcClient jdbc,
+        ObjectProvider<Clock> clockProvider,
+        @Value("${hub.timezone:Asia/Kolkata}") String timezone
+    ) {
         this.jdbc = jdbc;
+        ZoneId zone;
+        try {
+            zone = ZoneId.of(timezone);
+        } catch (Exception ex) {
+            zone = ZoneId.of("UTC");
+        }
+        Clock provided = clockProvider.getIfAvailable();
+        this.clock = provided != null ? provided.withZone(zone) : Clock.system(zone);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock);
     }
 
     public record HabitRow(
@@ -101,7 +122,7 @@ public class HabitController {
     }
 
     private List<HeatmapDayDto> loadHeatmap(boolean includePrivate) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         LocalDate start = today.minusDays(363);
 
         String privacyClause = includePrivate ? "" : "AND h.is_private = false\n";
@@ -369,43 +390,15 @@ public class HabitController {
     }
 
     private HabitRow recomputeHabitMetrics(long habitId, String fallbackLastSession) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
+        LocalDate weekStart = today.minusDays(6);
         String trackingType = jdbc.sql("SELECT tracking_type FROM habit_track WHERE id = :id")
             .param("id", habitId)
             .query(String.class)
             .single();
 
         int computedStreak = computeTrueStreak(habitId, today);
-        int weeklyActual;
-        if ("check".equals(trackingType) || "quit".equals(trackingType)) {
-            weeklyActual = jdbc.sql("""
-                SELECT COUNT(DISTINCT session_date)::int
-                FROM habit_session
-                WHERE habit_id = :habitId
-                  AND session_date >= :weekStart
-                  AND status = 'done'
-                  AND session_date NOT IN (
-                      SELECT session_date FROM habit_session
-                      WHERE habit_id = :habitId AND status = 'slip'
-                  )
-                """)
-                .param("habitId", habitId)
-                .param("weekStart", today.minusDays(6))
-                .query(Integer.class)
-                .single();
-        } else {
-            weeklyActual = jdbc.sql("""
-                SELECT COALESCE(SUM(minutes), 0)::int
-                FROM habit_session
-                WHERE habit_id = :habitId
-                  AND session_date >= :weekStart
-                  AND status = 'done'
-                """)
-                .param("habitId", habitId)
-                .param("weekStart", today.minusDays(6))
-                .query(Integer.class)
-                .single();
-        }
+        int weeklyActual = computeWeeklyActual(habitId, trackingType, weekStart, today);
 
         String latestNote = jdbc.sql("""
             SELECT note FROM habit_session
@@ -433,6 +426,41 @@ public class HabitController {
             .param("streak", computedStreak)
             .param("lastSession", latestNote)
             .query(HabitRow.class)
+            .single();
+    }
+
+    private int computeWeeklyActual(long habitId, String trackingType, LocalDate weekStart, LocalDate today) {
+        if ("check".equals(trackingType) || "quit".equals(trackingType)) {
+            return jdbc.sql("""
+                SELECT COUNT(DISTINCT session_date)::int
+                FROM habit_session
+                WHERE habit_id = :habitId
+                  AND session_date >= :weekStart
+                  AND session_date <= :today
+                  AND status = 'done'
+                  AND session_date NOT IN (
+                      SELECT session_date FROM habit_session
+                      WHERE habit_id = :habitId AND status = 'slip'
+                  )
+                """)
+                .param("habitId", habitId)
+                .param("weekStart", weekStart)
+                .param("today", today)
+                .query(Integer.class)
+                .single();
+        }
+        return jdbc.sql("""
+            SELECT COALESCE(SUM(minutes), 0)::int
+            FROM habit_session
+            WHERE habit_id = :habitId
+              AND session_date >= :weekStart
+              AND session_date <= :today
+              AND status = 'done'
+            """)
+            .param("habitId", habitId)
+            .param("weekStart", weekStart)
+            .param("today", today)
+            .query(Integer.class)
             .single();
     }
 
@@ -542,22 +570,43 @@ public class HabitController {
             datesByHabit.computeIfAbsent(d.habitId(), k -> new ArrayList<>()).add(d.sessionDate());
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
+        LocalDate weekStart = today.minusDays(6);
+
+        Set<Long> habitsWithSessions = new HashSet<>(
+            jdbc.sql("SELECT DISTINCT habit_id FROM habit_session")
+                .query(Long.class)
+                .list()
+        );
+
         return rows.stream()
             .map(r -> {
-                List<LocalDate> dlist = datesByHabit.getOrDefault(r.id(), List.of());
-                int longest = Math.max(r.streak(), computeLongestStreak(dlist));
+                List<LocalDate> dlist = datesByHabit.getOrDefault(r.id(), List.of()).stream()
+                    .filter(d -> !d.isAfter(today))
+                    .toList();
+                boolean hasSessions = habitsWithSessions.contains(r.id());
+                int liveStreak = hasSessions ? computeTrueStreak(r.id(), today) : r.streak();
+                int liveWeekly = hasSessions ? computeWeeklyActual(r.id(), r.trackingType(), weekStart, today) : r.weeklyActualMins();
+                int longest = Math.max(liveStreak, computeLongestStreak(dlist));
                 boolean loggedToday = dlist.contains(today);
-                return toResponse(r, longest, loggedToday, includePrivateJournal);
+                HabitRow fresh = new HabitRow(
+                    r.id(), r.slug(), r.name(), r.category(), r.trackingType(), r.unitLabel(),
+                    r.isPrivate(), liveStreak, r.weeklyTargetMins(), liveWeekly,
+                    r.accentColor(), r.icon(), r.lastSession()
+                );
+                return toResponse(fresh, longest, loggedToday, includePrivateJournal);
             })
             .toList();
     }
 
     private HabitResponse toResponse(HabitRow r, boolean includePrivateJournal) {
+        LocalDate today = today();
+        LocalDate weekStart = today.minusDays(6);
         List<LocalDate> dates = jdbc.sql("""
             SELECT DISTINCT session_date
             FROM habit_session
             WHERE habit_id = :habitId
+              AND session_date <= :today
               AND status = 'done'
               AND session_date NOT IN (
                   SELECT session_date FROM habit_session
@@ -566,11 +615,25 @@ public class HabitController {
             ORDER BY session_date ASC
             """)
             .param("habitId", r.id())
+            .param("today", today)
             .query(LocalDate.class)
             .list();
-        int longest = Math.max(r.streak(), computeLongestStreak(dates));
-        boolean loggedToday = dates.contains(LocalDate.now());
-        return toResponse(r, longest, loggedToday, includePrivateJournal);
+        boolean hasSessions = Boolean.TRUE.equals(
+            jdbc.sql("SELECT EXISTS(SELECT 1 FROM habit_session WHERE habit_id = :habitId)")
+                .param("habitId", r.id())
+                .query(Boolean.class)
+                .single()
+        );
+        int liveStreak = hasSessions ? computeTrueStreak(r.id(), today) : r.streak();
+        int liveWeekly = hasSessions ? computeWeeklyActual(r.id(), r.trackingType(), weekStart, today) : r.weeklyActualMins();
+        int longest = Math.max(liveStreak, computeLongestStreak(dates));
+        boolean loggedToday = dates.contains(today);
+        HabitRow fresh = new HabitRow(
+            r.id(), r.slug(), r.name(), r.category(), r.trackingType(), r.unitLabel(),
+            r.isPrivate(), liveStreak, r.weeklyTargetMins(), liveWeekly,
+            r.accentColor(), r.icon(), r.lastSession()
+        );
+        return toResponse(fresh, longest, loggedToday, includePrivateJournal);
     }
 
     private HabitResponse toResponse(HabitRow r, int longestStreak, boolean loggedToday, boolean includePrivateJournal) {
@@ -675,9 +738,9 @@ public class HabitController {
         return mins;
     }
 
-    private static LocalDate parseDateOrToday(String rawDate) {
+    private LocalDate parseDateOrToday(String rawDate) {
         String trimmed = trim(rawDate);
-        if (trimmed.isEmpty()) return LocalDate.now();
+        if (trimmed.isEmpty()) return today();
         try {
             return LocalDate.parse(trimmed);
         } catch (Exception ex) {

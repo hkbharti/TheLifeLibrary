@@ -15,6 +15,14 @@ pipeline {
         WEB_REPO      = 'ghcr.io/hkbharti/thelifelibrary-web'
     }
 
+    parameters {
+        choice(
+            name: 'RELEASE_ACTION',
+            choices: ['verify', 'publish', 'deploy'],
+            description: 'verify = test + container smoke test only (default, avoids racing GitHub Actions); publish = push GHCR; deploy = push GHCR + trigger Render'
+        )
+    }
+
     stages {
         stage('Checkout') {
             steps {
@@ -75,7 +83,10 @@ pipeline {
 
         stage('Publish Verified Images to GHCR') {
             when {
-                branch 'main'
+                allOf {
+                    branch 'main'
+                    expression { params.RELEASE_ACTION == 'publish' || params.RELEASE_ACTION == 'deploy' }
+                }
             }
             steps {
                 withCredentials([usernamePassword(
@@ -97,7 +108,10 @@ pipeline {
 
         stage('Trigger Render Deployment') {
             when {
-                branch 'main'
+                allOf {
+                    branch 'main'
+                    expression { params.RELEASE_ACTION == 'deploy' }
+                }
             }
             steps {
                 withCredentials([

@@ -59,6 +59,7 @@ type HubContextValue = {
   addDsaEntry: (entry: DsaEntry) => void;
 
   books: BookItem[];
+  booksUnavailable: boolean;
   createBook: (input: NewBookInput) => Promise<boolean>;
   updateBook: (book: BookItem, input: NewBookInput) => Promise<boolean>;
   deleteBook: (book: BookItem) => Promise<void>;
@@ -79,6 +80,7 @@ type HubContextValue = {
   deleteBookSession: (book: BookItem, sessionId: number) => Promise<void>;
 
   habits: HabitTrack[];
+  habitsUnavailable: boolean;
   heatmapData: HeatmapDay[];
   createHabit: (input: NewHabitInput) => Promise<boolean>;
   updateHabit: (habit: HabitTrack, input: NewHabitInput) => Promise<boolean>;
@@ -121,6 +123,8 @@ export function HubProvider({
   initialBooks = INITIAL_BOOKS,
   initialHabits = INITIAL_HABITS,
   initialHeatmap,
+  booksUnavailable = false,
+  habitsUnavailable = false,
 }: {
   children: React.ReactNode;
   initialAuthenticated: boolean;
@@ -129,6 +133,8 @@ export function HubProvider({
   initialBooks?: BookItem[];
   initialHabits?: HabitTrack[];
   initialHeatmap?: HeatmapDay[];
+  booksUnavailable?: boolean;
+  habitsUnavailable?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -195,6 +201,10 @@ export function HubProvider({
   const createBook = useCallback(
     async (input: NewBookInput): Promise<boolean> => {
       if (!isOwner) return false;
+      if (booksUnavailable) {
+        showToast('Bookshelf API is unavailable — retry loading before editing');
+        return false;
+      }
       try {
         const res = await fetch('/api/owner/books', {
           method: 'POST',
@@ -451,14 +461,9 @@ export function HubProvider({
           showToast('Failed to delete reading session');
           return;
         }
-        setBooks((prev) =>
-          prev.map((b) =>
-            b.dbId === book.dbId
-              ? { ...b, sessions: (b.sessions ?? []).filter((s) => s.id !== sessionId) }
-              : b
-          )
-        );
-        showToast('Removed reading session');
+        const updated = (await res.json()) as BookItem;
+        setBooks((prev) => prev.map((b) => (b.dbId === book.dbId ? updated : b)));
+        showToast('Removed reading session & updated page progress');
         router.refresh();
       } catch {
         showToast('Network error while deleting reading session');
@@ -501,6 +506,10 @@ export function HubProvider({
   const createHabit = useCallback(
     async (input: NewHabitInput): Promise<boolean> => {
       if (!isOwner) return false;
+      if (habitsUnavailable) {
+        showToast('Habits API is unavailable — retry loading before editing');
+        return false;
+      }
       try {
         const res = await fetch('/api/owner/habits', {
           method: 'POST',
@@ -755,6 +764,7 @@ export function HubProvider({
       setSelectedDsaId,
       addDsaEntry,
       books,
+      booksUnavailable,
       createBook,
       updateBook,
       deleteBook,
@@ -765,6 +775,7 @@ export function HubProvider({
       logBookSession,
       deleteBookSession,
       habits,
+      habitsUnavailable,
       heatmapData,
       createHabit,
       updateHabit,
@@ -797,6 +808,7 @@ export function HubProvider({
       selectedDsaId,
       addDsaEntry,
       books,
+      booksUnavailable,
       createBook,
       updateBook,
       deleteBook,
@@ -807,6 +819,7 @@ export function HubProvider({
       logBookSession,
       deleteBookSession,
       habits,
+      habitsUnavailable,
       heatmapData,
       createHabit,
       updateHabit,

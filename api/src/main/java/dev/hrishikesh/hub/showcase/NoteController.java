@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -20,7 +21,7 @@ public class NoteController {
     private static final String BASE_SELECT = """
         SELECT id, slug, title, topic, body, code, python_code,
                difficulty, time_complexity, space_complexity, edge_cases, tags,
-               published_at, updated_at
+               published_at, updated_at, version
         FROM vault_note
         """;
 
@@ -100,7 +101,8 @@ public class NoteController {
         String edgeCases,
         String tags,
         Timestamp publishedAt,
-        Timestamp updatedAt
+        Timestamp updatedAt,
+        int version
     ) {
         Note toResponse(List<Backlink> backlinks) {
             Instant pub = publishedAt != null ? publishedAt.toInstant() : null;
@@ -122,7 +124,8 @@ public class NoteController {
                 backlinks,
                 isPublished,
                 pub,
-                upd
+                upd,
+                version
             );
         }
     }
@@ -143,7 +146,8 @@ public class NoteController {
         List<Backlink> backlinks,
         boolean published,
         Instant publishedAt,
-        Instant updatedAt
+        Instant updatedAt,
+        int version
     ) {}
 
     public record NoteRequest(
@@ -158,7 +162,8 @@ public class NoteController {
         String spaceComplexity,
         String edgeCases,
         List<String> tags,
-        Boolean published
+        Boolean published,
+        Integer expectedVersion
     ) {}
 
     @GetMapping("/api/public/notes")
@@ -219,7 +224,7 @@ public class NoteController {
                 )
                 RETURNING id, slug, title, topic, body, code, python_code,
                           difficulty, time_complexity, space_complexity, edge_cases, tags,
-                          published_at, updated_at
+                          published_at, updated_at, version
                 """)
                 .param("slug", v.slug)
                 .param("title", v.title)
@@ -242,15 +247,21 @@ public class NoteController {
     }
 
     @PutMapping("/api/owner/notes/{id}")
+    @Transactional
     public Note update(@PathVariable long id, @RequestBody NoteRequest req) {
         ValidatedNote v = validate(req);
-        NoteRow existing = jdbc.sql(BASE_SELECT + " WHERE id = :id")
+        NoteRow existing = jdbc.sql(BASE_SELECT + " WHERE id = :id FOR UPDATE")
             .param("id", id)
             .query(NoteRow.class)
             .optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        snapshotRevision(existing);
+        if (req.expectedVersion() != null && existing.version() != req.expectedVersion()) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "This note was updated in another tab or session. Reload the latest version before saving."
+            );
+        }
 
         try {
             NoteRow row = jdbc.sql("""
@@ -270,13 +281,15 @@ public class NoteController {
                         WHEN :published THEN COALESCE(published_at, CURRENT_TIMESTAMP)
                         ELSE NULL
                     END,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = :id
+                    updated_at = CURRENT_TIMESTAMP,
+                    version = version + 1
+                WHERE id = :id AND version = :currentVersion
                 RETURNING id, slug, title, topic, body, code, python_code,
                           difficulty, time_complexity, space_complexity, edge_cases, tags,
-                          published_at, updated_at
+                          published_at, updated_at, version
                 """)
                 .param("id", id)
+                .param("currentVersion", existing.version())
                 .param("slug", v.slug)
                 .param("title", v.title)
                 .param("topic", v.topic)
@@ -290,7 +303,14 @@ public class NoteController {
                 .param("tags", v.tagsCsv)
                 .param("published", v.published)
                 .query(NoteRow.class)
-                .single();
+                .optional()
+                .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This note was updated concurrently. Reload the latest version before saving."
+                ));
+
+            // Snapshot pre-update state only after the note UPDATE succeeds inside the same transaction.
+            snapshotRevision(existing);
             return row.toResponse(loadBacklinks(row.slug(), true));
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A note with this slug already exists");
@@ -322,8 +342,9 @@ public class NoteController {
     }
 
     @PostMapping("/api/owner/notes/{id}/revisions/{revId}/restore")
+    @Transactional
     public Note restoreRevision(@PathVariable long id, @PathVariable long revId) {
-        NoteRow existing = jdbc.sql(BASE_SELECT + " WHERE id = :id")
+        NoteRow existing = jdbc.sql(BASE_SELECT + " WHERE id = :id FOR UPDATE")
             .param("id", id)
             .query(NoteRow.class)
             .optional()
@@ -341,8 +362,6 @@ public class NoteController {
             .optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        snapshotRevision(existing);
-
         NoteRow restored = jdbc.sql("""
             UPDATE vault_note SET
                 title = :title,
@@ -355,13 +374,15 @@ public class NoteController {
                 space_complexity = :spaceComplexity,
                 edge_cases = :edgeCases,
                 tags = :tags,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = :id
+                updated_at = CURRENT_TIMESTAMP,
+                version = version + 1
+            WHERE id = :id AND version = :currentVersion
             RETURNING id, slug, title, topic, body, code, python_code,
                       difficulty, time_complexity, space_complexity, edge_cases, tags,
-                      published_at, updated_at
+                      published_at, updated_at, version
             """)
             .param("id", id)
+            .param("currentVersion", existing.version())
             .param("title", rev.title())
             .param("topic", rev.topic())
             .param("body", rev.body())
@@ -374,6 +395,8 @@ public class NoteController {
             .param("tags", rev.tags())
             .query(NoteRow.class)
             .single();
+
+        snapshotRevision(existing);
         return restored.toResponse(loadBacklinks(restored.slug(), true));
     }
 

@@ -7,6 +7,12 @@ import {
   type HeatmapDay,
 } from './hub-data';
 
+export type LibraryLoadResult<T> = {
+  items: T[];
+  unavailable: boolean;
+  demoMode: boolean;
+};
+
 function emptyHeatmap364(): HeatmapDay[] {
   const days: HeatmapDay[] = [];
   const today = new Date();
@@ -20,8 +26,11 @@ function emptyHeatmap364(): HeatmapDay[] {
 
 const api = process.env.HUB_API_URL?.replace(/\/$/, '');
 
-export async function getBooksForViewer(isOwner: boolean): Promise<BookItem[]> {
-  if (!api) return INITIAL_BOOKS;
+export async function getBooksForViewer(isOwner: boolean): Promise<LibraryLoadResult<BookItem>> {
+  // Only return sample records in explicit demo mode (when HUB_API_URL is unset).
+  if (!api) {
+    return { items: INITIAL_BOOKS, unavailable: false, demoMode: true };
+  }
   try {
     if (isOwner) {
       const session = (await cookies()).get('HUBSESSION');
@@ -30,28 +39,33 @@ export async function getBooksForViewer(isOwner: boolean): Promise<BookItem[]> {
           headers: { Cookie: 'HUBSESSION=' + encodeURIComponent(session.value) },
           cache: 'no-store',
           redirect: 'error',
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(8000),
         });
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data)) return data;
+          if (Array.isArray(data)) return { items: data, unavailable: false, demoMode: false };
         }
+        return { items: [], unavailable: true, demoMode: false };
       }
     }
     const res = await fetch(`${api}/api/public/books`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data)) return data;
+      if (Array.isArray(data)) return { items: data, unavailable: false, demoMode: false };
     }
-  } catch {}
-  return INITIAL_BOOKS;
+  } catch {
+    // Fall through to unavailable state in configured deployments
+  }
+  return { items: [], unavailable: true, demoMode: false };
 }
 
-export async function getHabitsForViewer(isOwner: boolean): Promise<HabitTrack[]> {
-  if (!api) return INITIAL_HABITS;
+export async function getHabitsForViewer(isOwner: boolean): Promise<LibraryLoadResult<HabitTrack>> {
+  if (!api) {
+    return { items: INITIAL_HABITS, unavailable: false, demoMode: true };
+  }
   try {
     if (isOwner) {
       const session = (await cookies()).get('HUBSESSION');
@@ -60,24 +74,27 @@ export async function getHabitsForViewer(isOwner: boolean): Promise<HabitTrack[]
           headers: { Cookie: 'HUBSESSION=' + encodeURIComponent(session.value) },
           cache: 'no-store',
           redirect: 'error',
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(8000),
         });
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data)) return data;
+          if (Array.isArray(data)) return { items: data, unavailable: false, demoMode: false };
         }
+        return { items: [], unavailable: true, demoMode: false };
       }
     }
     const res = await fetch(`${api}/api/public/habits`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data)) return data;
+      if (Array.isArray(data)) return { items: data, unavailable: false, demoMode: false };
     }
-  } catch {}
-  return INITIAL_HABITS;
+  } catch {
+    // Fall through to unavailable state in configured deployments
+  }
+  return { items: [], unavailable: true, demoMode: false };
 }
 
 export async function getHabitHeatmap(isOwner = false): Promise<HeatmapDay[]> {
@@ -90,7 +107,7 @@ export async function getHabitHeatmap(isOwner = false): Promise<HeatmapDay[]> {
           headers: { Cookie: 'HUBSESSION=' + encodeURIComponent(session.value) },
           cache: 'no-store',
           redirect: 'error',
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(8000),
         });
         if (res.ok) {
           const data = await res.json();
@@ -100,7 +117,7 @@ export async function getHabitHeatmap(isOwner = false): Promise<HeatmapDay[]> {
     }
     const res = await fetch(`${api}/api/public/habits/heatmap`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
       const data = await res.json();

@@ -38,6 +38,7 @@ import {
 } from '../../lib/hub-data';
 import { useHub, type NewHabitInput } from '../../components/hub-provider';
 import { WeeklyReviewCard } from '../../components/weekly-review-card';
+import { ApiOutageBanner } from '../../components/api-outage-banner';
 
 const HABIT_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
@@ -87,7 +88,7 @@ function isoDateOffset(days: number): string {
 
 export default function HabitsPage() {
   const router = useRouter();
-  const { habits, heatmapData, isOwner, logHabitSession, updateHabit, deleteHabit, resetHabit, setAdminModal, showToast } = useHub();
+  const { habits, habitsUnavailable, heatmapData, isOwner, logHabitSession, updateHabit, deleteHabit, resetHabit, setAdminModal, showToast } = useHub();
   const [filter, setFilter] = useState<'All' | 'DSA' | 'Reading' | 'Hobbies'>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [hoveredDay, setHoveredDay] = useState<HeatmapDay | null>(null);
@@ -377,6 +378,7 @@ export default function HabitsPage() {
 
   return (
     <section className="animate-view space-y-5">
+      {habitsUnavailable && <ApiOutageBanner section="Habits" />}
       {/* THIS WEEK IN REVIEW + STREAKS AT RISK (OWNER ONLY) */}
       <WeeklyReviewCard />
 

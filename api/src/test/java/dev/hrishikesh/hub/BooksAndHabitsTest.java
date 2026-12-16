@@ -5,9 +5,15 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -98,6 +104,42 @@ class BooksAndHabitsTest {
             assertTrue(loggedRead.body().contains("\"status\":\"Completed\""));
             assertTrue(loggedRead.body().contains("\"completedAt\":\"2026-12-14\""));
             assertTrue(loggedRead.body().contains("Finished final chapters"));
+
+            // Deleting the completing session atomically rolls back currentPage, reopens status, and clears completedAt
+            long completingSessionId = Long.parseLong(
+                loggedRead.body().replaceFirst(".*\"sessions\":\\[\\{\"id\":(\\d+).*", "$1")
+            );
+            var afterDeleteSession = request(client, "DELETE",
+                root + "/api/owner/books/" + bookDbId + "/sessions/" + completingSessionId, "owner-sub", null);
+            assertEquals(200, afterDeleteSession.statusCode());
+            assertTrue(afterDeleteSession.body().contains("\"currentPage\":50"));
+            assertTrue(afterDeleteSession.body().contains("\"status\":\"Reading\""));
+            assertTrue(afterDeleteSession.body().contains("\"completedAt\":null"));
+
+            // Simultaneous concurrent reading session saves serialize cleanly with zero lost updates
+            var pool = Executors.newFixedThreadPool(2);
+            try {
+                var gate = new CountDownLatch(1);
+                Future<HttpResponse<String>> f1 = pool.submit(() -> {
+                    gate.await();
+                    return request(client, "POST", root + "/api/owner/books/" + bookDbId + "/sessions", "owner-sub",
+                        "{\"sessionDate\":\"2026-12-14\",\"pagesRead\":30,\"minutes\":20,\"note\":\"Concurrent A\"}");
+                });
+                Future<HttpResponse<String>> f2 = pool.submit(() -> {
+                    gate.await();
+                    return request(client, "POST", root + "/api/owner/books/" + bookDbId + "/sessions", "owner-sub",
+                        "{\"sessionDate\":\"2026-12-14\",\"pagesRead\":40,\"minutes\":25,\"note\":\"Concurrent B\"}");
+                });
+                gate.countDown();
+                assertEquals(201, f1.get().statusCode());
+                assertEquals(201, f2.get().statusCode());
+            } finally {
+                pool.shutdownNow();
+            }
+            var afterConcurrent = request(client, "GET", root + "/api/owner/books", "owner-sub", null);
+            assertEquals(200, afterConcurrent.statusCode());
+            assertTrue(afterConcurrent.body().contains("\"currentPage\":120"),
+                "Expected 50 + 30 + 40 = 120 pages after concurrent saves");
 
             assertEquals(204, request(client, "DELETE", root + "/api/owner/books/" + bookDbId + "/chapters/" + chapterId, "owner-sub", null).statusCode());
             assertEquals(204, request(client, "DELETE", root + "/api/owner/books/" + bookDbId, "owner-sub", null).statusCode());
@@ -212,6 +254,95 @@ class BooksAndHabitsTest {
             assertTrue(resetAll.body().contains("\"longestStreak\":0"));
 
             assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + quitId, "owner-sub", null).statusCode());
+
+            // 6. Future-dated sessions & skipped days do not inflate weekly sum or current streak
+            var futureHabit = request(client, "POST", root + "/api/owner/habits", "owner-sub", """
+                { "name": "Time Window Check", "category": "DSA", "weeklyTargetMins": 120, "icon": "code-2" }
+                """);
+            assertEquals(201, futureHabit.statusCode());
+            long windowHabitId = Long.parseLong(futureHabit.body().replaceFirst(".*\"dbId\":(\\d+).*", "$1"));
+
+            // Log 3 days ago (skipped day gap -> streak must be 0, but inside 7-day window -> weeklyActualMins = 40)
+            var skippedDay = request(client, "POST", root + "/api/owner/habits/" + windowHabitId + "/sessions", "owner-sub",
+                "{\"minutes\":40,\"note\":\"3 days ago\",\"sessionDate\":\"" + today.minusDays(3) + "\"}");
+            assertEquals(201, skippedDay.statusCode());
+            assertTrue(skippedDay.body().contains("\"streak\":0"));
+            assertTrue(skippedDay.body().contains("\"weeklyActualMins\":40"));
+
+            // Log a future-dated session (+2 days) -> must NOT count toward weeklyActualMins or streak
+            var futureLog = request(client, "POST", root + "/api/owner/habits/" + windowHabitId + "/sessions", "owner-sub",
+                "{\"minutes\":90,\"note\":\"Future plan\",\"sessionDate\":\"" + today.plusDays(2) + "\"}");
+            assertEquals(201, futureLog.statusCode());
+            assertTrue(futureLog.body().contains("\"streak\":0"));
+            assertTrue(futureLog.body().contains("\"weeklyActualMins\":40"));
+
+            assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + windowHabitId, "owner-sub", null).statusCode());
+        }
+    }
+
+    @Test
+    void habitMetricsDeriveAtReadTimeAcrossMidnightRollover() throws Exception {
+        var currentInstant = new AtomicReference<>(Instant.parse("2026-12-15T18:20:00Z")); // 23:50 IST on Dec 15
+        Clock mutableClock = new Clock() {
+            @Override public ZoneId getZone() { return ZoneId.of("Asia/Kolkata"); }
+            @Override public Clock withZone(ZoneId zone) { return this; }
+            @Override public Instant instant() { return currentInstant.get(); }
+        };
+
+        try (var pg = EmbeddedPostgres.start();
+             var app = SpringApplication.run(
+                 new Class<?>[]{HubApplication.class, FakeJwtConfig.class},
+                 new String[]{
+                     "--server.port=0",
+                     "--hub.owner=owner-sub",
+                     "--hub.timezone=Asia/Kolkata",
+                     "--spring.datasource.url=" + pg.getJdbcUrl("postgres", "postgres"),
+                     "--spring.datasource.username=postgres",
+                     "--spring.datasource.password="
+                 })) {
+            // Verify timezone-aware read derivation using a dedicated HabitController instance with mutableClock
+            var jdbc = app.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
+            var controller = new dev.hrishikesh.hub.showcase.HabitController(
+                jdbc,
+                new org.springframework.beans.factory.ObjectProvider<>() {
+                    @Override public Clock getObject(Object... args) { return mutableClock; }
+                    @Override public Clock getIfAvailable() { return mutableClock; }
+                    @Override public Clock getIfUnique() { return mutableClock; }
+                    @Override public Clock getObject() { return mutableClock; }
+                },
+                "Asia/Kolkata"
+            );
+
+            var created = controller.create(new dev.hrishikesh.hub.showcase.HabitController.HabitRequest(
+                null, "Midnight Rollover Test", "DSA", "duration", "mins", false, 180, "#6366F1", "code-2"
+            ));
+            controller.logSession(created.dbId(),
+                new dev.hrishikesh.hub.showcase.HabitController.SessionRequest(45, "Late night session", null, "", "done"));
+
+            // At 23:50 IST Dec 15: streak = 1, loggedToday = true, weekly = 45
+            var dec15 = controller.listOwner().stream().filter(h -> h.dbId() == created.dbId()).findFirst().orElseThrow();
+            assertEquals(1, dec15.streak());
+            assertTrue(dec15.loggedToday());
+            assertEquals(45, dec15.weeklyActualMins());
+
+            // Advance past midnight to 00:10 IST Dec 16: still streak = 1 (yesterday counts), loggedToday = false
+            currentInstant.set(Instant.parse("2026-12-15T18:40:00Z"));
+            var dec16 = controller.listOwner().stream().filter(h -> h.dbId() == created.dbId()).findFirst().orElseThrow();
+            assertEquals(1, dec16.streak());
+            assertFalse(dec16.loggedToday());
+            assertEquals(45, dec16.weeklyActualMins());
+
+            // Advance 2 more days to Dec 18 without writing: streak derives as 0 on read!
+            currentInstant.set(Instant.parse("2026-12-18T06:00:00Z"));
+            var dec18 = controller.listOwner().stream().filter(h -> h.dbId() == created.dbId()).findFirst().orElseThrow();
+            assertEquals(0, dec18.streak());
+            assertFalse(dec18.loggedToday());
+            assertEquals(45, dec18.weeklyActualMins());
+
+            // Advance 8 days to Dec 24: Dec 15 session rolls out of the 7-day window -> weeklyActualMins = 0!
+            currentInstant.set(Instant.parse("2026-12-24T06:00:00Z"));
+            var dec24 = controller.listOwner().stream().filter(h -> h.dbId() == created.dbId()).findFirst().orElseThrow();
+            assertEquals(0, dec24.weeklyActualMins());
         }
     }
 

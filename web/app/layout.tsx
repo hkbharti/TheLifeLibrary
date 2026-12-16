@@ -41,7 +41,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     session = null;
   }
   const isOwner = Boolean(session);
-  const [initialBooks, initialHabits, initialHeatmap] = await Promise.all([
+  const [booksResult, habitsResult, initialHeatmap] = await Promise.all([
     getBooksForViewer(isOwner),
     getHabitsForViewer(isOwner),
     getHabitHeatmap(isOwner),
@@ -72,9 +72,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           initialAuthenticated={isOwner}
           initialCsrf={session?.csrf ?? null}
           apiUrl={api ?? null}
-          initialBooks={initialBooks}
-          initialHabits={initialHabits}
+          initialBooks={booksResult.items}
+          initialHabits={habitsResult.items}
           initialHeatmap={initialHeatmap}
+          booksUnavailable={booksResult.unavailable}
+          habitsUnavailable={habitsResult.unavailable}
         >
           <SiteHeader />
           <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">

@@ -11,7 +11,9 @@ TheLifeLibrary follows an **immutable artifact release pipeline**:
 
 ## Option 1: Jenkins (or GitHub Actions) → GHCR → Render (Recommended Release Flow)
 
-> **Zero-setup GHCR publishing:** `.github/workflows/release.yml` automatically builds, runs `scripts/smoke-test-containers.sh`, and pushes `ghcr.io/hkbharti/thelifelibrary-api:latest` and `ghcr.io/hkbharti/thelifelibrary-web:latest` on every push to `main` using the built-in `GITHUB_TOKEN`. You can also add `RENDER_API_DEPLOY_HOOK` and `RENDER_WEB_DEPLOY_HOOK` in GitHub Repo Secrets, or run the identical pipeline from your own **Jenkins** server via `Jenkinsfile`.
+> **Single Canonical Release Runner:** `.github/workflows/release.yml` is the canonical production release pipeline on `main` — it builds, runs `scripts/smoke-test-containers.sh`, pushes immutable `sha-<short>` + `latest` images (logging exact GHCR digests), and triggers `RENDER_API_DEPLOY_HOOK` / `RENDER_WEB_DEPLOY_HOOK`. `Jenkinsfile` defaults to `RELEASE_ACTION=verify` (build + smoke test only) so Jenkins never races GitHub Actions on Render deployments unless you explicitly choose `publish` or `deploy`.
+>
+> **Database Restore Rehearsal:** Run `bash scripts/rehearse-backup-restore.sh` to verify `pg_dump` → `pg_restore` round-trip integrity against an ephemeral `postgres:16` container with all Flyway migrations (`V1..V11`).
 
 ### 1. Create GitHub Container Registry (GHCR) Token (for Jenkins)
 1. Go to GitHub → **Settings → Developer settings → Personal access tokens (Classic)** → Generate token with `write:packages` and `read:packages`.

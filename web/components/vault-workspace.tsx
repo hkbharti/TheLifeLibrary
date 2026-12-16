@@ -138,6 +138,7 @@ export default function VaultWorkspace({
   // Note Editor Modal state
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
   const [slugTouched, setSlugTouched] = useState(false);
   const [previewTab, setPreviewTab] = useState<'write' | 'preview' | 'history'>('write');
   const [revisions, setRevisions] = useState<NoteRevision[]>([]);
@@ -204,6 +205,7 @@ export default function VaultWorkspace({
 
   function openCreateNote() {
     setEditingId(null);
+    setEditingVersion(undefined);
     setSlugTouched(false);
     setPreviewTab('write');
     setRevisions([]);
@@ -215,6 +217,7 @@ export default function VaultWorkspace({
   function openEditNote(note: Note) {
     if (!note.id) return;
     setEditingId(note.id);
+    setEditingVersion(note.version);
     setSlugTouched(true);
     setPreviewTab('write');
     setRevisions([]);
@@ -249,6 +252,7 @@ export default function VaultWorkspace({
       }
       const restored = (await res.json()) as Note;
       setDbNotes((prev) => (prev ?? []).map((n) => (n.id === restored.id ? restored : n)));
+      setEditingVersion(restored.version);
       setForm(fromNote(restored));
       setPreviewTab('write');
       showToast(`Restored "${restored.title}" from revision #${rev.id}`);
@@ -279,6 +283,7 @@ export default function VaultWorkspace({
         .map((t) => t.trim())
         .filter(Boolean),
       published: form.published,
+      expectedVersion: editingId ? editingVersion : undefined,
     };
 
     try {
@@ -292,7 +297,9 @@ export default function VaultWorkspace({
 
       if (!res.ok) {
         let msg = `Request failed (${res.status})`;
-        if (res.status === 409) msg = 'A note with this slug already exists.';
+        if (res.status === 409) {
+          msg = 'Conflict: a newer edit exists (another tab updated this note) or the slug is already in use. Close and reload before saving.';
+        }
         if (res.status === 401 || res.status === 403) msg = 'Owner session expired. Please sign in again.';
         setFormError(msg);
         return;
