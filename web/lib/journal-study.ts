@@ -29,6 +29,10 @@ export type StudyNote = {
   status: StudyNoteStatus;
   tags: string[];
   sortOrder: number;
+  nextReviewDate?: string | null;
+  reviewIntervalDays?: number;
+  reviewCount?: number;
+  lastReviewedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };

@@ -2,9 +2,12 @@ package dev.hrishikesh.hub.showcase;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
@@ -17,10 +20,26 @@ public class StudyNoteController {
     private static final List<String> ALLOWED_DIFFICULTIES = List.of("Core", "Intermediate", "Senior");
     private static final List<String> ALLOWED_STATUSES = List.of("To Revise", "Reviewing", "Mastered");
 
-    private final JdbcClient jdbc;
+    private static final String SELECT_COLS = """
+        id, topic, kind, title, summary, content, difficulty, status, tags, sort_order,
+        next_review_date, review_interval_days, review_count, last_reviewed_at, created_at, updated_at
+        """;
 
-    public StudyNoteController(JdbcClient jdbc) {
+    private final JdbcClient jdbc;
+    private final ZoneId zone;
+
+    public StudyNoteController(
+        JdbcClient jdbc,
+        @Value("${hub.timezone:Asia/Kolkata}") String timezone
+    ) {
         this.jdbc = jdbc;
+        ZoneId resolved;
+        try {
+            resolved = ZoneId.of(timezone);
+        } catch (Exception ex) {
+            resolved = ZoneId.of("UTC");
+        }
+        this.zone = resolved;
     }
 
     public record StudyRow(
@@ -34,6 +53,10 @@ public class StudyNoteController {
         String status,
         String tags,
         int sortOrder,
+        LocalDate nextReviewDate,
+        int reviewIntervalDays,
+        int reviewCount,
+        Timestamp lastReviewedAt,
         Timestamp createdAt,
         Timestamp updatedAt
     ) {
@@ -49,6 +72,10 @@ public class StudyNoteController {
                 status,
                 parseTags(tags),
                 sortOrder,
+                nextReviewDate != null ? nextReviewDate.toString() : null,
+                reviewIntervalDays,
+                reviewCount,
+                lastReviewedAt != null ? lastReviewedAt.toInstant() : null,
                 createdAt != null ? createdAt.toInstant() : Instant.now(),
                 updatedAt != null ? updatedAt.toInstant() : Instant.now()
             );
@@ -66,6 +93,10 @@ public class StudyNoteController {
         String status,
         List<String> tags,
         int sortOrder,
+        String nextReviewDate,
+        int reviewIntervalDays,
+        int reviewCount,
+        Instant lastReviewedAt,
         Instant createdAt,
         Instant updatedAt
     ) {}
@@ -82,6 +113,8 @@ public class StudyNoteController {
         Integer sortOrder
     ) {}
 
+    public record ReviewRequest(String rating) {}
+
     @GetMapping
     public List<StudyNote> list(
         @RequestParam(required = false) String topic,
@@ -93,8 +126,7 @@ public class StudyNoteController {
             kindFilter = "";
         }
 
-        return jdbc.sql("""
-            SELECT id, topic, kind, title, summary, content, difficulty, status, tags, sort_order, created_at, updated_at
+        return jdbc.sql("SELECT " + SELECT_COLS + """
             FROM study_note
             WHERE (:topic = '' OR LOWER(topic) = LOWER(:topic))
               AND (:kind = '' OR kind = :kind)
@@ -116,8 +148,7 @@ public class StudyNoteController {
         StudyRow row = jdbc.sql("""
             INSERT INTO study_note (topic, kind, title, summary, content, difficulty, status, tags, sort_order, updated_at)
             VALUES (:topic, :kind, :title, :summary, :content, :difficulty, :status, :tags, :sortOrder, CURRENT_TIMESTAMP)
-            RETURNING id, topic, kind, title, summary, content, difficulty, status, tags, sort_order, created_at, updated_at
-            """)
+            RETURNING\s""" + SELECT_COLS)
             .param("topic", v.topic)
             .param("kind", v.kind)
             .param("title", v.title)
@@ -148,8 +179,7 @@ public class StudyNoteController {
                 sort_order = :sortOrder,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = :id
-            RETURNING id, topic, kind, title, summary, content, difficulty, status, tags, sort_order, created_at, updated_at
-            """)
+            RETURNING\s""" + SELECT_COLS)
             .param("id", id)
             .param("topic", v.topic)
             .param("kind", v.kind)
@@ -164,6 +194,53 @@ public class StudyNoteController {
             .optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         return row.toResponse();
+    }
+
+    @PostMapping("/{id}/review")
+    public StudyNote review(@PathVariable long id, @RequestBody ReviewRequest req) {
+        String rating = req != null ? trim(req.rating()).toLowerCase(Locale.ROOT) : "good";
+        StudyRow existing = jdbc.sql("SELECT " + SELECT_COLS + " FROM study_note WHERE id = :id")
+            .param("id", id)
+            .query(StudyRow.class)
+            .optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        int curInterval = Math.max(1, existing.reviewIntervalDays());
+        int nextInterval;
+        String nextStatus;
+        switch (rating) {
+            case "again" -> {
+                nextInterval = 1;
+                nextStatus = "To Revise";
+            }
+            case "easy" -> {
+                nextInterval = Math.min(60, Math.max(7, curInterval * 3));
+                nextStatus = "Mastered";
+            }
+            default -> {
+                nextInterval = Math.min(30, Math.max(3, curInterval * 2));
+                nextStatus = nextInterval >= 7 ? "Mastered" : "Reviewing";
+            }
+        }
+        LocalDate nextDate = LocalDate.now(zone).plusDays(nextInterval);
+
+        StudyRow updated = jdbc.sql("""
+            UPDATE study_note SET
+                status = :status,
+                next_review_date = :nextReviewDate,
+                review_interval_days = :intervalDays,
+                review_count = review_count + 1,
+                last_reviewed_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = :id
+            RETURNING\s""" + SELECT_COLS)
+            .param("id", id)
+            .param("status", nextStatus)
+            .param("nextReviewDate", nextDate)
+            .param("intervalDays", nextInterval)
+            .query(StudyRow.class)
+            .single();
+        return updated.toResponse();
     }
 
     @DeleteMapping("/{id}")

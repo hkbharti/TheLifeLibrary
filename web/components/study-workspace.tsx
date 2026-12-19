@@ -4,16 +4,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import {
-  BookMarked,
+  CalendarClock,
   CheckCircle2,
   Eye,
   EyeOff,
   FileCode2,
   GraduationCap,
   HelpCircle,
-  Layers,
   Pencil,
   Plus,
+  Printer,
   Search,
   Trash2,
   X,
@@ -70,11 +70,19 @@ export default function StudyWorkspace({
   const [selectedTopic, setSelectedTopic] = useState<string>(() => initialNotes[0]?.topic ?? 'System Design');
   const [kindFilter, setKindFilter] = useState<'all' | StudyNoteKind>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | StudyNoteStatus>('all');
+  const [dueOnly, setDueOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [quizMode, setQuizMode] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [busyStatusId, setBusyStatusId] = useState<number | null>(null);
+
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const isDueToday = (n: StudyNote) => !n.nextReviewDate || n.nextReviewDate <= todayIso;
+  const dueCount = useMemo(
+    () => notes.filter((n) => (selectedTopic === 'All' || n.topic === selectedTopic) && isDueToday(n)).length,
+    [notes, selectedTopic, todayIso]
+  );
 
   // Create / Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -135,11 +143,12 @@ export default function StudyWorkspace({
       if (selectedTopic !== 'All' && n.topic !== selectedTopic) return false;
       if (kindFilter !== 'all' && n.kind !== kindFilter) return false;
       if (statusFilter !== 'all' && n.status !== statusFilter) return false;
+      if (dueOnly && !isDueToday(n)) return false;
       if (!q) return true;
       const hay = `${n.topic} ${n.title} ${n.summary} ${n.content} ${n.tags.join(' ')}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [notes, selectedTopic, kindFilter, statusFilter, query]);
+  }, [notes, selectedTopic, kindFilter, statusFilter, dueOnly, query, todayIso]);
 
   const activeTopicStats = topicSummaries.find((t) => t.name === selectedTopic);
 
@@ -218,6 +227,29 @@ export default function StudyWorkspace({
     }
   }
 
+  async function handleReview(note: StudyNote, rating: 'again' | 'good' | 'easy') {
+    if (apiUnavailable) return;
+    setBusyStatusId(note.id);
+    try {
+      const res = await fetch(`/api/owner/study/${note.id}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating }),
+      });
+      if (!res.ok) {
+        showToast('Failed to record review');
+        return;
+      }
+      const updated = (await res.json()) as StudyNote;
+      setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+      showToast(
+        `Scheduled "${updated.title}" for ${updated.nextReviewDate} (+${updated.reviewIntervalDays}d • ${updated.status})`
+      );
+    } finally {
+      setBusyStatusId(null);
+    }
+  }
+
   async function cycleStatus(note: StudyNote) {
     if (apiUnavailable) return;
     const nextStatus = NEXT_STATUS[note.status] ?? 'Reviewing';
@@ -270,7 +302,7 @@ export default function StudyWorkspace({
       {apiUnavailable && <ApiOutageBanner section="Study Hub" />}
 
       {/* Top Banner */}
-      <div className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
+      <div className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 print:hidden">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -290,6 +322,18 @@ export default function StudyWorkspace({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setDueOnly((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                dueOnly
+                  ? 'border-mastery bg-mastery/15 text-mastery'
+                  : 'border-hairline bg-obsidian text-ink hover:border-mastery/50'
+              }`}
+            >
+              <CalendarClock className="h-3.5 w-3.5" />
+              Due Today ({dueCount})
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setQuizMode((v) => !v);
                 setRevealedIds({});
@@ -305,6 +349,15 @@ export default function StudyWorkspace({
             </button>
             <button
               type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-xs font-medium text-ink transition hover:border-brand/50 hover:text-brand"
+              title="Print or Save active topic as a clean PDF cheat sheet"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Print PDF
+            </button>
+            <button
+              type="button"
               disabled={apiUnavailable}
               onClick={() => openCreate('concept')}
               className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brandInk shadow-sm transition hover:bg-brandHover hover:text-white disabled:opacity-50"
@@ -316,10 +369,20 @@ export default function StudyWorkspace({
         </div>
       </div>
 
+      {/* Print-Only Topic Cheat Sheet Header */}
+      <div className="hidden print:block border-b border-zinc-300 pb-3 mb-4">
+        <h1 className="text-xl font-bold text-black">
+          {selectedTopic === 'All' ? 'TheLifeLibrary — Complete Study Sheet' : `${selectedTopic} — Study & Interview Cheat Sheet`}
+        </h1>
+        <p className="text-xs text-zinc-600">
+          Hrishikesh Bharti • Exported {todayIso} • {visibleNotes.length} entries
+        </p>
+      </div>
+
       {/* Main 2-Column Layout: Topics Sidebar + Topic Notes */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 print:block">
         {/* Left Sidebar: Topics */}
-        <aside className="rounded-2xl border border-hairline bg-surface p-4 lg:col-span-3">
+        <aside className="rounded-2xl border border-hairline bg-surface p-4 lg:col-span-3 print:hidden">
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Study Topics</span>
             <button
@@ -370,7 +433,7 @@ export default function StudyWorkspace({
         {/* Right Main Column: Selected Topic Content */}
         <div className="space-y-4 lg:col-span-9">
           {/* Active Topic Toolbar */}
-          <div className="rounded-2xl border border-hairline bg-surface p-4 space-y-3">
+          <div className="rounded-2xl border border-hairline bg-surface p-4 space-y-3 print:hidden">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-base font-bold text-ink">
@@ -584,8 +647,8 @@ export default function StudyWorkspace({
                       )}
                     </div>
 
-                    {note.tags.length > 0 && (
-                      <div className="mt-4 flex flex-wrap gap-1.5 border-t border-hairline/70 pt-3">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline/70 pt-3 print:hidden">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {note.tags.map((tag) => (
                           <span
                             key={tag}
@@ -594,8 +657,45 @@ export default function StudyWorkspace({
                             #{tag}
                           </span>
                         ))}
+                        <span className="font-mono text-[10px] text-muted">
+                          {note.nextReviewDate
+                            ? isDueToday(note)
+                              ? `• Due now (${note.reviewCount ?? 0}× reviewed)`
+                              : `• Next review: ${note.nextReviewDate} (${note.reviewCount ?? 0}×)`
+                            : '• Due for first review'}
+                        </span>
                       </div>
-                    )}
+
+                      {!hideAnswer && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="text-[10px] text-muted">Spaced Review:</span>
+                          <button
+                            type="button"
+                            disabled={busyStatusId === note.id || apiUnavailable}
+                            onClick={() => handleReview(note, 'again')}
+                            className="rounded-md border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 font-semibold text-rose-400 transition hover:bg-rose-500 hover:text-white disabled:opacity-50"
+                          >
+                            ↻ Again (1d)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyStatusId === note.id || apiUnavailable}
+                            onClick={() => handleReview(note, 'good')}
+                            className="rounded-md border border-brand/35 bg-brand/10 px-2 py-0.5 font-semibold text-brand transition hover:bg-brand hover:text-brandInk disabled:opacity-50"
+                          >
+                            ✓ Good ({Math.min(30, Math.max(3, (note.reviewIntervalDays ?? 1) * 2))}d)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyStatusId === note.id || apiUnavailable}
+                            onClick={() => handleReview(note, 'easy')}
+                            className="rounded-md border border-mastery/35 bg-mastery/10 px-2 py-0.5 font-semibold text-mastery transition hover:bg-mastery hover:text-obsidian disabled:opacity-50"
+                          >
+                            ⚡ Easy ({Math.min(60, Math.max(7, (note.reviewIntervalDays ?? 1) * 3))}d)
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </article>
                 );
               })}

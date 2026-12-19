@@ -81,6 +81,18 @@ class JournalAndStudyTest {
                 newStudyJson.replace("To Revise", "Mastered"));
             assertEquals(200, updatedStudy.statusCode());
             assertTrue(updatedStudy.body().contains("\"status\":\"Mastered\""));
+
+            // Spaced-repetition review ratings update interval, status, reviewCount, and nextReviewDate
+            var reviewGood = request(client, "POST", root + "/api/owner/study/" + studyId + "/review", "owner-sub", "{\"rating\":\"good\"}");
+            assertEquals(200, reviewGood.statusCode());
+            assertTrue(reviewGood.body().contains("\"reviewCount\":1"));
+            assertTrue(reviewGood.body().contains("\"reviewIntervalDays\":3"));
+            var reviewEasy = request(client, "POST", root + "/api/owner/study/" + studyId + "/review", "owner-sub", "{\"rating\":\"easy\"}");
+            assertEquals(200, reviewEasy.statusCode());
+            assertTrue(reviewEasy.body().contains("\"reviewCount\":2"));
+            assertTrue(reviewEasy.body().contains("\"status\":\"Mastered\""));
+            assertTrue(reviewEasy.body().contains("\"reviewIntervalDays\":9"));
+
             assertEquals(204, request(client, "DELETE", root + "/api/owner/study/" + studyId, "owner-sub", null).statusCode());
 
             // 4. Owner lists seeded journal, creates, updates, and deletes a daily journal entry
