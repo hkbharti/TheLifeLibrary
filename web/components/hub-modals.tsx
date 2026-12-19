@@ -2550,7 +2550,7 @@ function AdminLogModal() {
             <div>
               <label className="mb-1 block text-[11px] font-medium text-muted">Topic (pick or type custom) *</label>
               <div className="mb-1.5 flex flex-wrap gap-1">
-                {['System Design', 'REST API', 'SQL & Databases', 'Java & Spring Boot', 'Docker & CI/CD'].map((t) => (
+                {['System Design', 'REST API', 'SQL & Databases', 'Java & Spring Boot', 'Microservices & Kafka', 'Docker & CI/CD'].map((t) => (
                   <button
                     key={t}
                     type="button"

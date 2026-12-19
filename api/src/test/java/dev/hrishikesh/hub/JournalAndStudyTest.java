@@ -52,13 +52,18 @@ class JournalAndStudyTest {
             assertEquals(401, request(client, "GET", root + "/api/owner/study", null, null).statusCode());
             assertEquals(403, request(client, "GET", root + "/api/owner/study", "visitor-sub", null).statusCode());
 
-            // 2. Owner sees seeded System Design, REST API, and SQL & Databases study notes
+            // 2. Owner sees all 6 seeded Study Hub topics
             var seededStudy = request(client, "GET", root + "/api/owner/study", "owner-sub", null);
             assertEquals(200, seededStudy.statusCode());
             assertTrue(seededStudy.body().contains("System Design"));
             assertTrue(seededStudy.body().contains("REST API"));
             assertTrue(seededStudy.body().contains("SQL & Databases"));
+            assertTrue(seededStudy.body().contains("Java & Spring Boot"));
+            assertTrue(seededStudy.body().contains("Microservices & Kafka"));
+            assertTrue(seededStudy.body().contains("Docker & CI/CD"));
             assertTrue(seededStudy.body().contains("Design a Distributed Rate Limiter"));
+            assertTrue(seededStudy.body().contains("Transactional Outbox Pattern"));
+            assertTrue(seededStudy.body().contains("Expand-and-Contract"));
 
             // 3. Owner creates, updates, and deletes a custom topic study note
             String newStudyJson = """
