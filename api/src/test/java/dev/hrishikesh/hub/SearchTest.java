@@ -133,5 +133,26 @@ class SearchTest {
             if (inTop3) top3Hits++;
         }
         assertThat(top3Hits).as("Top-3 precision across real engineering queries").isGreaterThanOrEqualTo(5);
+
+        // Study Hub & Journal search: strictly Owner-only (never leaked in /api/public/search)
+        Map<String, Object> publicStudy = client.get().uri("/api/public/search?q=Distributed+Rate+Limiter&type=study")
+            .retrieve()
+            .body(new ParameterizedTypeReference<>() {});
+        assertThat(publicStudy).isNotNull();
+        assertThat((Integer) publicStudy.get("total")).isEqualTo(0);
+
+        Map<String, Object> ownerStudy = client.get().uri("/api/owner/search?q=Distributed+Rate+Limiter&type=study")
+            .header("Authorization", "Bearer owner-sub")
+            .retrieve()
+            .body(new ParameterizedTypeReference<>() {});
+        assertThat(ownerStudy).isNotNull();
+        assertThat((Integer) ownerStudy.get("total")).isGreaterThanOrEqualTo(1);
+
+        Map<String, Object> ownerJournal = client.get().uri("/api/owner/search?q=Kickoff&type=journal")
+            .header("Authorization", "Bearer owner-sub")
+            .retrieve()
+            .body(new ParameterizedTypeReference<>() {});
+        assertThat(ownerJournal).isNotNull();
+        assertThat((Integer) ownerJournal.get("total")).isGreaterThanOrEqualTo(1);
     }
 }

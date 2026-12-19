@@ -15,7 +15,7 @@ import {
 
 type ToastItem = { id: number; message: string };
 type ArchView = 'topology' | 'ascii';
-type AdminTab = 'project' | 'dsa' | 'book' | 'habit';
+type AdminTab = 'project' | 'dsa' | 'book' | 'habit' | 'study' | 'journal';
 
 export type NewBookInput = {
   title: string;

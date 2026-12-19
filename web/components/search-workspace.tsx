@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, BookOpen, Code2, Flame, FolderKanban, Search, Sparkles } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Code2, Flame, FolderKanban, GraduationCap, NotebookPen, Search, Sparkles } from 'lucide-react';
 import type { SearchHit, SearchResponse } from '../lib/search';
 import { useHub } from './hub-provider';
 
-const FILTER_TABS = [
+const PUBLIC_FILTER_TABS = [
   { key: 'all', label: 'All' },
   { key: 'project', label: 'Projects' },
   { key: 'note', label: 'Vault Notes' },
@@ -14,12 +14,19 @@ const FILTER_TABS = [
   { key: 'habit', label: 'Habits' },
 ] as const;
 
-const SUGGESTIONS = ['cpu scheduling round robin', 'lsm tree storage', 'java spring boot', 'immutability thread safe', 'bi-encoder embeddings'];
+const OWNER_EXTRA_TABS = [
+  { key: 'study', label: 'Study Hub' },
+  { key: 'journal', label: 'Journal' },
+] as const;
+
+const SUGGESTIONS = ['cpu scheduling round robin', 'lsm tree storage', 'rate limiter', 'mvcc isolation', 'idempotency key'];
 
 function HitIcon({ type }: { type: SearchHit['type'] }) {
   if (type === 'project') return <FolderKanban className="h-4 w-4 text-brand" />;
   if (type === 'note') return <Code2 className="h-4 w-4 text-mastery" />;
   if (type === 'book') return <BookOpen className="h-4 w-4 text-progress" />;
+  if (type === 'study') return <GraduationCap className="h-4 w-4 text-brand" />;
+  if (type === 'journal') return <NotebookPen className="h-4 w-4 text-progress" />;
   return <Flame className="h-4 w-4 text-mastery" />;
 }
 
@@ -121,7 +128,7 @@ export default function SearchWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-hairline bg-obsidian p-1">
-            {FILTER_TABS.map((tab) => (
+            {(isOwner ? [...PUBLIC_FILTER_TABS, ...OWNER_EXTRA_TABS] : PUBLIC_FILTER_TABS).map((tab) => (
               <button
                 key={tab.key}
                 type="button"

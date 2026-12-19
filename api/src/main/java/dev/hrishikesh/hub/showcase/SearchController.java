@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class SearchController {
-    private static final Set<String> VALID_TYPES = Set.of("all", "project", "note", "book", "habit");
+    private static final Set<String> VALID_TYPES = Set.of("all", "project", "note", "book", "habit", "study", "journal");
     private static final Set<String> VALID_STATUS = Set.of("all", "published", "draft");
 
     private final JdbcClient jdbc;
@@ -79,6 +79,29 @@ public class SearchController {
         String category,
         int streak,
         String lastSession,
+        double ftRank
+    ) {}
+
+    private record StudyHitRow(
+        long id,
+        String topic,
+        String kind,
+        String title,
+        String summary,
+        String content,
+        String tags,
+        double ftRank
+    ) {}
+
+    private record JournalHitRow(
+        long id,
+        String entryDate,
+        String title,
+        String category,
+        String mood,
+        String highlights,
+        String body,
+        String tags,
         double ftRank
     ) {}
 
@@ -336,6 +359,7 @@ public class SearchController {
         if (("all".equals(type) || "habit".equals(type)) && !"draft".equals(status)) {
             String lastSessExpr = isOwner ? "last_session" : "'' AS last_session";
             String lastSessLike = isOwner ? " OR LOWER(last_session) LIKE :q ESCAPE '\\'" : "";
+            String privacyClause = isOwner ? "TRUE" : "is_private = false";
             String sql = """
                 SELECT slug, name, category, streak,\s""" + lastSessExpr + """
                        ,
@@ -344,10 +368,13 @@ public class SearchController {
                            websearch_to_tsquery('english', :rawQ)
                        ), 0)::double precision AS ft_rank
                 FROM habit_track
-                WHERE LOWER(name) LIKE :q ESCAPE '\\'
-                   OR LOWER(category) LIKE :q ESCAPE '\\'""" + lastSessLike + "\n" + """
-                   OR to_tsvector('english', COALESCE(name,'') || ' ' || COALESCE(category,''))
-                      @@ websearch_to_tsquery('english', :rawQ)
+                WHERE\s""" + privacyClause + "\n" + """
+                  AND (
+                    LOWER(name) LIKE :q ESCAPE '\\'
+                    OR LOWER(category) LIKE :q ESCAPE '\\'""" + lastSessLike + "\n" + """
+                    OR to_tsvector('english', COALESCE(name,'') || ' ' || COALESCE(category,''))
+                       @@ websearch_to_tsquery('english', :rawQ)
+                  )
                 LIMIT 20
                 """;
             List<HabitHitRow> rows = jdbc.sql(sql)
@@ -373,6 +400,106 @@ public class SearchController {
                     r.category() + " • " + r.streak() + "d streak",
                     truncate(snippetSrc, 160),
                     "/habits",
+                    true,
+                    m.score(),
+                    m.reason()
+                ));
+            }
+        }
+
+        if (isOwner && ("all".equals(type) || "study".equals(type)) && !"draft".equals(status)) {
+            String sql = """
+                SELECT id, topic, kind, title, summary, content, tags,
+                       COALESCE(ts_rank(
+                           to_tsvector('english',
+                               COALESCE(topic,'') || ' ' || COALESCE(title,'') || ' ' ||
+                               COALESCE(summary,'') || ' ' || COALESCE(content,'') || ' ' || COALESCE(tags,'')),
+                           websearch_to_tsquery('english', :rawQ)
+                       ), 0)::double precision AS ft_rank
+                FROM study_note
+                WHERE LOWER(topic) LIKE :q ESCAPE '\\'
+                   OR LOWER(title) LIKE :q ESCAPE '\\'
+                   OR LOWER(summary) LIKE :q ESCAPE '\\'
+                   OR LOWER(content) LIKE :q ESCAPE '\\'
+                   OR LOWER(tags) LIKE :q ESCAPE '\\'
+                   OR to_tsvector('english',
+                       COALESCE(topic,'') || ' ' || COALESCE(title,'') || ' ' ||
+                       COALESCE(summary,'') || ' ' || COALESCE(content,'') || ' ' || COALESCE(tags,''))
+                      @@ websearch_to_tsquery('english', :rawQ)
+                LIMIT 20
+                """;
+            List<StudyHitRow> rows = jdbc.sql(sql)
+                .param("q", like)
+                .param("rawQ", effectiveQuery)
+                .query(StudyHitRow.class)
+                .list();
+            for (StudyHitRow r : rows) {
+                if (!topicFilter.isEmpty() && !containsIgnoreCase(r.topic(), topicFilter)) {
+                    continue;
+                }
+                if (!tagFilter.isEmpty() && !containsIgnoreCase(r.tags(), tagFilter)) {
+                    continue;
+                }
+                String kindLabel = "interview".equals(r.kind()) ? "Interview Q&A" : ("cheatsheet".equals(r.kind()) ? "Cheat Sheet" : "Key Points");
+                ScoredMatch m = scoreMatch(qLower, r.title(), r.summary() + " " + r.content(), r.tags(), r.ftRank());
+                hits.add(new SearchHit(
+                    "study",
+                    String.valueOf(r.id()),
+                    r.title(),
+                    r.topic() + " • " + kindLabel,
+                    truncate(r.summary().isBlank() ? r.content() : r.summary(), 160),
+                    "/study",
+                    true,
+                    m.score(),
+                    m.reason()
+                ));
+            }
+        }
+
+        if (isOwner && ("all".equals(type) || "journal".equals(type)) && !"draft".equals(status)) {
+            String sql = """
+                SELECT id, entry_date::text AS entry_date, title, category, mood, highlights, body, tags,
+                       COALESCE(ts_rank(
+                           to_tsvector('english',
+                               COALESCE(title,'') || ' ' || COALESCE(category,'') || ' ' ||
+                               COALESCE(highlights,'') || ' ' || COALESCE(body,'') || ' ' ||
+                               COALESCE(next_focus,'') || ' ' || COALESCE(tags,'')),
+                           websearch_to_tsquery('english', :rawQ)
+                       ), 0)::double precision AS ft_rank
+                FROM journal_entry
+                WHERE LOWER(title) LIKE :q ESCAPE '\\'
+                   OR LOWER(category) LIKE :q ESCAPE '\\'
+                   OR LOWER(highlights) LIKE :q ESCAPE '\\'
+                   OR LOWER(body) LIKE :q ESCAPE '\\'
+                   OR LOWER(next_focus) LIKE :q ESCAPE '\\'
+                   OR LOWER(tags) LIKE :q ESCAPE '\\'
+                   OR to_tsvector('english',
+                       COALESCE(title,'') || ' ' || COALESCE(category,'') || ' ' ||
+                       COALESCE(highlights,'') || ' ' || COALESCE(body,'') || ' ' ||
+                       COALESCE(next_focus,'') || ' ' || COALESCE(tags,''))
+                      @@ websearch_to_tsquery('english', :rawQ)
+                LIMIT 20
+                """;
+            List<JournalHitRow> rows = jdbc.sql(sql)
+                .param("q", like)
+                .param("rawQ", effectiveQuery)
+                .query(JournalHitRow.class)
+                .list();
+            for (JournalHitRow r : rows) {
+                if (!topicFilter.isEmpty() && !containsIgnoreCase(r.category(), topicFilter)) {
+                    continue;
+                }
+                if (!tagFilter.isEmpty() && !containsIgnoreCase(r.tags(), tagFilter)) {
+                    continue;
+                }
+                ScoredMatch m = scoreMatch(qLower, r.title(), r.highlights() + " " + r.body(), r.tags(), r.ftRank());
+                hits.add(new SearchHit(
+                    "journal",
+                    String.valueOf(r.id()),
+                    r.title(),
+                    r.entryDate() + " • " + r.category() + " (" + r.mood() + ")",
+                    truncate(r.highlights().isBlank() ? r.body() : r.highlights(), 160),
+                    "/journal",
                     true,
                     m.score(),
                     m.reason()

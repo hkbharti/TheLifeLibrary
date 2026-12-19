@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { api } from './owner';
 
 export type SearchHit = {
-  type: 'project' | 'note' | 'book' | 'habit';
+  type: 'project' | 'note' | 'book' | 'habit' | 'study' | 'journal';
   id: string;
   title: string;
   subtitle: string;
