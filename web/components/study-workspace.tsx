@@ -1,0 +1,815 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
+import {
+  BookMarked,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  FileCode2,
+  GraduationCap,
+  HelpCircle,
+  Layers,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { StudyNote, StudyNoteDifficulty, StudyNoteKind, StudyNoteStatus } from '../lib/journal-study';
+import { ApiOutageBanner } from './api-outage-banner';
+import { useHub } from './hub-provider';
+import { MarkdownProse } from './rich-content';
+
+const TOPIC_PRESETS = [
+  'System Design',
+  'REST API',
+  'SQL & Databases',
+  'Java & Spring Boot',
+  'Microservices & Kafka',
+  'Docker & CI/CD',
+] as const;
+
+const KIND_META: Record<StudyNoteKind, { label: string; short: string; badgeClass: string }> = {
+  concept: {
+    label: 'Key Concepts & Important Points',
+    short: 'Important Points',
+    badgeClass: 'border-brand/35 bg-brand/15 text-brand',
+  },
+  interview: {
+    label: 'Interview Questions & Answers',
+    short: 'Interview Q&A',
+    badgeClass: 'border-progress/35 bg-progress/15 text-progress',
+  },
+  cheatsheet: {
+    label: 'Cheat Sheets & Quick Reference',
+    short: 'Cheat Sheet',
+    badgeClass: 'border-mastery/35 bg-mastery/15 text-mastery',
+  },
+};
+
+const NEXT_STATUS: Record<StudyNoteStatus, StudyNoteStatus> = {
+  'To Revise': 'Reviewing',
+  Reviewing: 'Mastered',
+  Mastered: 'To Revise',
+};
+
+export default function StudyWorkspace({
+  initialNotes,
+  apiUnavailable = false,
+}: {
+  initialNotes: StudyNote[];
+  apiUnavailable?: boolean;
+}) {
+  const router = useRouter();
+  const { showToast } = useHub();
+
+  const [notes, setNotes] = useState<StudyNote[]>(initialNotes);
+  const [selectedTopic, setSelectedTopic] = useState<string>(() => initialNotes[0]?.topic ?? 'System Design');
+  const [kindFilter, setKindFilter] = useState<'all' | StudyNoteKind>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | StudyNoteStatus>('all');
+  const [query, setQuery] = useState('');
+  const [quizMode, setQuizMode] = useState(false);
+  const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [busyStatusId, setBusyStatusId] = useState<number | null>(null);
+
+  // Create / Edit modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [topic, setTopic] = useState('System Design');
+  const [kind, setKind] = useState<StudyNoteKind>('concept');
+  const [title, setTitle] = useState('');
+  const [summary, setSummary] = useState('');
+  const [content, setContent] = useState('');
+  const [difficulty, setDifficulty] = useState<StudyNoteDifficulty>('Core');
+  const [status, setStatus] = useState<StudyNoteStatus>('To Revise');
+  const [tagsText, setTagsText] = useState('');
+  const [previewTab, setPreviewTab] = useState<'write' | 'preview'>('write');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNotes(initialNotes);
+  }, [initialNotes]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [modalOpen, saving]);
+
+  const topicSummaries = useMemo(() => {
+    const map = new Map<string, { total: number; mastered: number; interviews: number; concepts: number; sheets: number }>();
+    for (const n of notes) {
+      const cur = map.get(n.topic) ?? { total: 0, mastered: 0, interviews: 0, concepts: 0, sheets: 0 };
+      cur.total += 1;
+      if (n.status === 'Mastered') cur.mastered += 1;
+      if (n.kind === 'interview') cur.interviews += 1;
+      else if (n.kind === 'cheatsheet') cur.sheets += 1;
+      else cur.concepts += 1;
+      map.set(n.topic, cur);
+    }
+    return Array.from(map.entries()).map(([name, stats]) => ({ name, ...stats }));
+  }, [notes]);
+
+  useEffect(() => {
+    if (topicSummaries.length > 0 && selectedTopic !== 'All' && !topicSummaries.some((t) => t.name === selectedTopic)) {
+      setSelectedTopic(topicSummaries[0].name);
+    }
+  }, [topicSummaries, selectedTopic]);
+
+  const visibleNotes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return notes.filter((n) => {
+      if (selectedTopic !== 'All' && n.topic !== selectedTopic) return false;
+      if (kindFilter !== 'all' && n.kind !== kindFilter) return false;
+      if (statusFilter !== 'all' && n.status !== statusFilter) return false;
+      if (!q) return true;
+      const hay = `${n.topic} ${n.title} ${n.summary} ${n.content} ${n.tags.join(' ')}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [notes, selectedTopic, kindFilter, statusFilter, query]);
+
+  const activeTopicStats = topicSummaries.find((t) => t.name === selectedTopic);
+
+  function openCreate(defaultKind: StudyNoteKind = 'concept') {
+    setEditingId(null);
+    setTopic(selectedTopic !== 'All' ? selectedTopic : 'System Design');
+    setKind(defaultKind);
+    setTitle('');
+    setSummary('');
+    setContent('');
+    setDifficulty('Core');
+    setStatus('To Revise');
+    setTagsText('');
+    setPreviewTab('write');
+    setFormError(null);
+    setModalOpen(true);
+  }
+
+  function openEdit(note: StudyNote) {
+    setEditingId(note.id);
+    setTopic(note.topic);
+    setKind(note.kind);
+    setTitle(note.title);
+    setSummary(note.summary);
+    setContent(note.content);
+    setDifficulty(note.difficulty);
+    setStatus(note.status);
+    setTagsText(note.tags.join(', '));
+    setPreviewTab('write');
+    setFormError(null);
+    setModalOpen(true);
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!topic.trim() || !title.trim() || !content.trim() || apiUnavailable) return;
+    setFormError(null);
+    setSaving(true);
+
+    const payload = {
+      topic: topic.trim(),
+      kind,
+      title: title.trim(),
+      summary: summary.trim(),
+      content: content.trim(),
+      difficulty,
+      status,
+      tags: tagsText
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
+    };
+
+    try {
+      const url = editingId ? `/api/owner/study/${editingId}` : '/api/owner/study';
+      const method = editingId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        setFormError(`Failed to save study note (${res.status})`);
+        return;
+      }
+      const saved = (await res.json()) as StudyNote;
+      setNotes((prev) => (editingId ? prev.map((n) => (n.id === saved.id ? saved : n)) : [...prev, saved]));
+      setSelectedTopic(saved.topic);
+      setModalOpen(false);
+      showToast(editingId ? `Updated "${saved.title}"` : `Added to ${saved.topic}`);
+      router.refresh();
+    } catch {
+      setFormError('Network error while saving study note.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function cycleStatus(note: StudyNote) {
+    if (apiUnavailable) return;
+    const nextStatus = NEXT_STATUS[note.status] ?? 'Reviewing';
+    setBusyStatusId(note.id);
+    try {
+      const res = await fetch(`/api/owner/study/${note.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: note.topic,
+          kind: note.kind,
+          title: note.title,
+          summary: note.summary,
+          content: note.content,
+          difficulty: note.difficulty,
+          status: nextStatus,
+          tags: note.tags,
+          sortOrder: note.sortOrder,
+        }),
+      });
+      if (!res.ok) {
+        showToast('Failed to update status');
+        return;
+      }
+      const updated = (await res.json()) as StudyNote;
+      setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+      showToast(`Marked "${updated.title}" as ${updated.status}`);
+    } finally {
+      setBusyStatusId(null);
+    }
+  }
+
+  async function handleDelete(id: number) {
+    try {
+      const res = await fetch(`/api/owner/study/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        showToast('Failed to delete study note');
+        return;
+      }
+      setNotes((prev) => prev.filter((n) => n.id !== id));
+      showToast('Deleted study note');
+      router.refresh();
+    } catch {
+      showToast('Network error while deleting study note');
+    }
+  }
+
+  return (
+    <section className="animate-view space-y-5">
+      {apiUnavailable && <ApiOutageBanner section="Study Hub" />}
+
+      {/* Top Banner */}
+      <div className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/35 bg-brand/15 text-brand">
+                <GraduationCap className="h-4 w-4" />
+              </span>
+              <h1 className="font-display text-lg font-bold text-ink">Topic-Wise Study Hub &amp; Interview Prep</h1>
+              <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10px] font-semibold text-mastery">
+                {topicSummaries.length} Topics • {notes.length} Notes
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              Keep key concepts, cheat sheets, and interview Q&amp;As grouped by topic — switch on Quiz Mode to hide answers while revising.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuizMode((v) => !v);
+                setRevealedIds({});
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                quizMode
+                  ? 'border-progress bg-progress/15 text-progress'
+                  : 'border-hairline bg-obsidian text-ink hover:border-brand/50'
+              }`}
+            >
+              {quizMode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {quizMode ? 'Quiz Mode ON' : 'Quiz Mode'}
+            </button>
+            <button
+              type="button"
+              disabled={apiUnavailable}
+              onClick={() => openCreate('concept')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brandInk shadow-sm transition hover:bg-brandHover hover:text-white disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Study Note / Q&amp;A
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main 2-Column Layout: Topics Sidebar + Topic Notes */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left Sidebar: Topics */}
+        <aside className="rounded-2xl border border-hairline bg-surface p-4 lg:col-span-3">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Study Topics</span>
+            <button
+              type="button"
+              onClick={() => setSelectedTopic('All')}
+              className={`text-[11px] font-semibold ${
+                selectedTopic === 'All' ? 'text-brand underline' : 'text-muted hover:text-ink'
+              }`}
+            >
+              All ({notes.length})
+            </button>
+          </div>
+
+          <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+            {topicSummaries.map((t) => {
+              const active = selectedTopic === t.name;
+              const pct = t.total > 0 ? Math.round((t.mastered / t.total) * 100) : 0;
+              return (
+                <button
+                  key={t.name}
+                  type="button"
+                  onClick={() => setSelectedTopic(t.name)}
+                  className={`min-w-[170px] shrink-0 rounded-xl border p-3 text-left transition lg:min-w-0 lg:w-full ${
+                    active
+                      ? 'border-brand bg-brand/10 text-ink'
+                      : 'border-hairline bg-obsidian text-muted hover:border-brand/40 hover:text-ink'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-display text-xs font-bold text-ink">{t.name}</span>
+                    <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-brand tabular-nums">
+                      {t.total}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                    <div className="h-full rounded-full bg-mastery transition-all" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted tabular-nums">
+                    <span>{t.mastered}/{t.total} mastered</span>
+                    <span>{t.interviews} Q&amp;A</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Right Main Column: Selected Topic Content */}
+        <div className="space-y-4 lg:col-span-9">
+          {/* Active Topic Toolbar */}
+          <div className="rounded-2xl border border-hairline bg-surface p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base font-bold text-ink">
+                  {selectedTopic === 'All' ? 'All Study Topics' : selectedTopic}
+                </h2>
+                {activeTopicStats && (
+                  <p className="text-[11px] text-muted">
+                    {activeTopicStats.concepts} Key Points · {activeTopicStats.sheets} Cheat Sheets ·{' '}
+                    {activeTopicStats.interviews} Interview Q&amp;As
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={apiUnavailable}
+                  onClick={() => openCreate('interview')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-progress/35 bg-progress/10 px-2.5 py-1.5 text-[11px] font-semibold text-progress hover:bg-progress hover:text-obsidian disabled:opacity-50"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                  + Interview Q&amp;A
+                </button>
+                <button
+                  type="button"
+                  disabled={apiUnavailable}
+                  onClick={() => openCreate('cheatsheet')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-mastery/35 bg-mastery/10 px-2.5 py-1.5 text-[11px] font-semibold text-mastery hover:bg-mastery hover:text-obsidian disabled:opacity-50"
+                >
+                  <FileCode2 className="h-3.5 w-3.5" />
+                  + Cheat Sheet
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5 border-t border-hairline pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['concept', 'Important Points'],
+                    ['interview', 'Interview Q&As'],
+                    ['cheatsheet', 'Cheat Sheets'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setKindFilter(k)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      kindFilter === k
+                        ? 'bg-brand text-brandInk font-semibold'
+                        : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 sm:w-48">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Filter notes..."
+                    className="w-full rounded-lg border border-hairline bg-obsidian py-1.5 pl-8 pr-2.5 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as 'all' | StudyNoteStatus)}
+                  aria-label="Filter by mastery status"
+                  className="rounded-lg border border-hairline bg-obsidian px-2 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                >
+                  <option value="all">All Status</option>
+                  <option value="To Revise">To Revise</option>
+                  <option value="Reviewing">Reviewing</option>
+                  <option value="Mastered">Mastered</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Study Cards */}
+          {visibleNotes.length === 0 ? (
+            <div className="rounded-2xl border border-hairline bg-surface p-10 text-center">
+              <p className="text-sm font-semibold text-ink">No study notes in this view yet.</p>
+              <p className="mt-1 text-xs text-muted">Add a concept, cheat sheet, or interview Q&amp;A to build out this topic.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {visibleNotes.map((note) => {
+                const meta = KIND_META[note.kind] ?? KIND_META.concept;
+                const hideAnswer = quizMode && note.kind === 'interview' && !revealedIds[note.id];
+
+                return (
+                  <article key={note.id} className="rounded-2xl border border-hairline bg-surface p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline/70 pb-3.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                          <span className={`rounded-md border px-2 py-0.5 font-semibold ${meta.badgeClass}`}>
+                            {meta.short}
+                          </span>
+                          {selectedTopic === 'All' && (
+                            <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-ink">
+                              {note.topic}
+                            </span>
+                          )}
+                          <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-muted">
+                            {note.difficulty}
+                          </span>
+                        </div>
+                        <h3 className="mt-2 font-display text-base font-bold text-ink">{note.title}</h3>
+                        {note.summary && <p className="mt-1 text-xs text-muted">{note.summary}</p>}
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busyStatusId === note.id || apiUnavailable}
+                          onClick={() => cycleStatus(note)}
+                          title="Click to cycle status: To Revise → Reviewing → Mastered"
+                          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                            note.status === 'Mastered'
+                              ? 'border-mastery/40 bg-mastery/15 text-mastery'
+                              : note.status === 'Reviewing'
+                                ? 'border-progress/40 bg-progress/15 text-progress'
+                                : 'border-hairline bg-obsidian text-muted hover:text-ink'
+                          }`}
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          {note.status}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={apiUnavailable}
+                          onClick={() => openEdit(note)}
+                          className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-brand/60 hover:text-brand disabled:opacity-50"
+                          title="Edit study note"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+
+                        {confirmDeleteId === note.id ? (
+                          <div className="flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1">
+                            <span className="text-[11px] font-medium text-rose-400">Delete?</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                handleDelete(note.id);
+                              }}
+                              className="rounded bg-rose-500 px-2 py-0.5 text-[11px] font-semibold text-white"
+                            >
+                              Yes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:text-ink"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={apiUnavailable}
+                            onClick={() => setConfirmDeleteId(note.id)}
+                            className="rounded-lg border border-hairline bg-obsidian p-1.5 text-muted transition hover:border-rose-500/50 hover:text-rose-400 disabled:opacity-50"
+                            title="Delete study note"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-4">
+                      {hideAnswer ? (
+                        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-progress/40 bg-obsidian p-6 text-center">
+                          <p className="text-xs text-muted">
+                            Quiz Mode is active — try explaining your answer aloud first, then reveal!
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setRevealedIds((prev) => ({ ...prev, [note.id]: true }))}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-progress px-3.5 py-1.5 text-xs font-semibold text-obsidian hover:opacity-90"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Reveal Answer
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <MarkdownProse content={note.content} />
+                          {quizMode && note.kind === 'interview' && (
+                            <button
+                              type="button"
+                              onClick={() => setRevealedIds((prev) => ({ ...prev, [note.id]: false }))}
+                              className="mt-3 text-[11px] font-medium text-muted hover:text-ink"
+                            >
+                              Hide Answer
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {note.tags.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-1.5 border-t border-hairline/70 pt-3">
+                        {note.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 font-mono text-[10px] text-muted"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* CREATE / EDIT STUDY NOTE MODAL */}
+      {modalOpen && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !saving) setModalOpen(false);
+            }}
+          >
+            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
+              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink">
+                    {editingId ? 'Edit Study Entry' : 'Add Topic Study Note / Interview Q&A'}
+                  </h2>
+                  <p className="text-xs text-muted">Group important points, cheat sheets, and Q&amp;As under any topic</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+                  aria-label="Close study note modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSave} className="space-y-4 overflow-y-auto p-6">
+                {formError && (
+                  <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-400">
+                    {formError}
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Topic (pick or type any new topic) *</label>
+                  <div className="mb-1.5 flex flex-wrap gap-1">
+                    {Array.from(new Set([...TOPIC_PRESETS, ...topicSummaries.map((t) => t.name)])).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTopic(t)}
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                          topic === t
+                            ? 'bg-brand text-brandInk font-semibold'
+                            : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    required
+                    type="text"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    placeholder="e.g., System Design, REST API, SQL & Databases, Kubernetes..."
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Section Type</label>
+                    <select
+                      value={kind}
+                      onChange={(e) => setKind(e.target.value as StudyNoteKind)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="concept">Important Points / Concept</option>
+                      <option value="interview">Interview Q&amp;A</option>
+                      <option value="cheatsheet">Cheat Sheet / Quick Ref</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Level</label>
+                    <select
+                      value={difficulty}
+                      onChange={(e) => setDifficulty(e.target.value as StudyNoteDifficulty)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="Core">Core</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="Senior">Senior</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Revision Status</label>
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as StudyNoteStatus)}
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-2.5 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="To Revise">To Revise</option>
+                      <option value="Reviewing">Reviewing</option>
+                      <option value="Mastered">Mastered</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">
+                    {kind === 'interview' ? 'Interview Question *' : 'Title *'}
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder={
+                      kind === 'interview'
+                        ? 'e.g., How does Consistent Hashing minimize key remapping?'
+                        : 'e.g., Caching Patterns: Cache-Aside vs Write-Through'
+                    }
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">1-Line TL;DR / Recall Cue (optional)</label>
+                  <input
+                    type="text"
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    placeholder="Short mental hook visible even in Quiz Mode..."
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-muted">
+                      {kind === 'interview' ? 'Structured Answer (Markdown & Code) *' : 'Detailed Notes (Markdown & Code) *'}
+                    </label>
+                    <div className="flex rounded-lg border border-hairline bg-obsidian p-0.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab('write')}
+                        className={`rounded px-2 py-0.5 font-semibold ${
+                          previewTab === 'write' ? 'bg-brand text-brandInk' : 'text-muted'
+                        }`}
+                      >
+                        Write
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab('preview')}
+                        className={`rounded px-2 py-0.5 font-semibold ${
+                          previewTab === 'preview' ? 'bg-brand text-brandInk' : 'text-muted'
+                        }`}
+                      >
+                        Preview
+                      </button>
+                    </div>
+                  </div>
+                  {previewTab === 'write' ? (
+                    <textarea
+                      required
+                      rows={6}
+                      value={content}
+                      onChange={(e) => setContent(e.target.value)}
+                      placeholder="Use ### headings, bullet points, ```sql or ```json code blocks, and [[vault-slug]] links..."
+                      className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 font-mono text-xs leading-relaxed text-ink focus:border-brand focus:outline-none"
+                    />
+                  ) : (
+                    <div className="min-h-[140px] rounded-lg border border-hairline bg-obsidian p-3.5">
+                      {content.trim() ? <MarkdownProse content={content} /> : <p className="text-xs text-muted">Nothing to preview yet.</p>}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Tags (comma-separated, optional)</label>
+                  <input
+                    type="text"
+                    value={tagsText}
+                    onChange={(e) => setTagsText(e.target.value)}
+                    placeholder="e.g., caching, redis, interviews"
+                    className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-hairline pt-4">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-lg border border-hairline bg-obsidian px-4 py-2 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-lg bg-brand px-5 py-2 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Save to Study Hub'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+    </section>
+  );
+}
