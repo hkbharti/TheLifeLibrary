@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { AlertTriangle, BookOpen, CheckCircle2, Flame, Shield, Sparkles } from 'lucide-react';
+import { AlertTriangle, BookOpen, CheckCircle2, Download, Flame, Shield, Sparkles } from 'lucide-react';
 import { useHub } from './hub-provider';
 
 export function WeeklyReviewCard({ compact = false }: { compact?: boolean }) {
@@ -60,11 +60,22 @@ export function WeeklyReviewCard({ compact = false }: { compact?: boolean }) {
             {stats.activeDaysThisWeek}/7 active days
           </span>
         </div>
-        {compact && (
-          <Link href="/habits" className="text-[11px] font-semibold text-brand hover:underline">
-            Open Habits →
-          </Link>
-        )}
+        <div className="flex items-center gap-2.5">
+          <a
+            href="/api/owner/export"
+            download
+            className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-[11px] font-medium text-muted transition hover:border-brand/50 hover:text-brand"
+            title="Download full PostgreSQL personal backup as JSON"
+          >
+            <Download className="h-3 w-3" />
+            Backup JSON
+          </a>
+          {compact && (
+            <Link href="/habits" className="text-[11px] font-semibold text-brand hover:underline">
+              Open Habits →
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">

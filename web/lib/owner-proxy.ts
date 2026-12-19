@@ -44,8 +44,19 @@ export async function forwardOwnerRequest(
     return new NextResponse(null, { status: 204 });
   }
   const text = await res.text();
+  const responseHeaders: Record<string, string> = {
+    'Content-Type': res.headers.get('content-type') || 'application/json',
+  };
+  const disposition = res.headers.get('content-disposition');
+  if (disposition) {
+    responseHeaders['Content-Disposition'] = disposition;
+  }
+  const cacheControl = res.headers.get('cache-control');
+  if (cacheControl) {
+    responseHeaders['Cache-Control'] = cacheControl;
+  }
   return new NextResponse(text, {
     status: res.status,
-    headers: { 'Content-Type': res.headers.get('content-type') || 'application/json' },
+    headers: responseHeaders,
   });
 }

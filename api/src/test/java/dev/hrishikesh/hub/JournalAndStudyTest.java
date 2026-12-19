@@ -121,6 +121,24 @@ class JournalAndStudyTest {
             assertEquals(200, updatedJournal.statusCode());
             assertTrue(updatedJournal.body().contains("\"mood\":\"Energized\""));
             assertEquals(204, request(client, "DELETE", root + "/api/owner/journal/" + journalId, "owner-sub", null).statusCode());
+
+            // 5. Full Owner-only JSON backup export
+            assertEquals(401, request(client, "GET", root + "/api/owner/export", null, null).statusCode());
+            assertEquals(403, request(client, "GET", root + "/api/owner/export", "visitor-sub", null).statusCode());
+
+            var exportRes = request(client, "GET", root + "/api/owner/export", "owner-sub", null);
+            assertEquals(200, exportRes.statusCode());
+            String disposition = exportRes.headers().firstValue("Content-Disposition").orElse("");
+            assertTrue(disposition.contains("attachment") && disposition.contains("thelifelibrary-backup-"),
+                "Expected attachment filename header, got: " + disposition);
+            assertTrue(exportRes.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            assertTrue(exportRes.body().contains("\"schemaVersion\":\"1.0\""));
+            assertTrue(exportRes.body().contains("\"projects\":["));
+            assertTrue(exportRes.body().contains("\"vaultNotes\":["));
+            assertTrue(exportRes.body().contains("\"studyNotes\":["));
+            assertTrue(exportRes.body().contains("\"books\":["));
+            assertTrue(exportRes.body().contains("\"habits\":["));
+            assertTrue(exportRes.body().contains("\"journalEntries\":["));
         }
     }
 

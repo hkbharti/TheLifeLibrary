@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   BookOpen,
   Code2,
+  Download,
   FileText,
   Flame,
   FolderGit2,
@@ -181,6 +182,18 @@ export default function SiteHeader() {
             )}
 
             {/* Desktop-only Secondary Actions (moved into sleek mobile drawer on phones) */}
+            {isOwner && (
+              <a
+                href="/api/owner/export"
+                download
+                className="hidden sm:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-brand transition hover:border-brand/60 hover:bg-surfaceHover"
+                title="Download Full Personal Backup (JSON)"
+                aria-label="Download Full Personal Backup (JSON)"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </a>
+            )}
+
             <button
               type="button"
               onClick={() => setResumeOpen(true)}
@@ -277,6 +290,17 @@ export default function SiteHeader() {
                 {theme === 'dark' ? <Sun className="h-3.5 w-3.5 text-progress" /> : <Moon className="h-3.5 w-3.5 text-brand" />}
                 {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
               </button>
+              {isOwner && (
+                <a
+                  href="/api/owner/export"
+                  download
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3 py-2 text-xs font-semibold text-brand"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export Full Backup (JSON)
+                </a>
+              )}
               {isOwner && apiUrl && csrf && (
                 <form method="post" action="/logout" className="col-span-2">
                   <input type="hidden" name="_csrf" value={csrf} />
