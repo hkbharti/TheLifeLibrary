@@ -13,8 +13,10 @@ import {
   Sparkles,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
-import type { JournalEntry } from '../lib/journal-study';
+import type { HabitSessionItem } from '../lib/hub-data';
+import type { JournalEntry, StudyNote } from '../lib/journal-study';
 import { ApiOutageBanner } from './api-outage-banner';
 import { useHub } from './hub-provider';
 import { MarkdownProse } from './rich-content';
@@ -32,7 +34,20 @@ const CATEGORY_PRESETS = ['Daily Log', 'Work & TCS', 'Learning', 'Personal', 'Wi
 function isoDateOffset(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function toLocalIsoDate(timestamp: string | null | undefined): string | null {
+  if (!timestamp) return null;
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return timestamp.slice(0, 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 function moodBadge(mood: string): string {
@@ -48,7 +63,7 @@ export default function JournalWorkspace({
   apiUnavailable?: boolean;
 }) {
   const router = useRouter();
-  const { showToast } = useHub();
+  const { habits, books, showToast } = useHub();
 
   const [entries, setEntries] = useState<JournalEntry[]>(initialEntries);
   const [query, setQuery] = useState('');
@@ -68,6 +83,7 @@ export default function JournalWorkspace({
   const [nextFocus, setNextFocus] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [previewTab, setPreviewTab] = useState<'write' | 'preview'>('write');
+  const [loadingActivity, setLoadingActivity] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -133,6 +149,151 @@ export default function JournalWorkspace({
     setPreviewTab('write');
     setFormError(null);
     setModalOpen(true);
+  }
+
+  async function handleInsertActivity() {
+    const targetDate = entryDate || isoDateOffset(0);
+    const isToday = targetDate === isoDateOffset(0);
+    setLoadingActivity(true);
+
+    try {
+      const habitLines: string[] = [];
+      let totalHabitMins = 0;
+      let completedHabitCount = 0;
+
+      // Fetch exact habit sessions per track so both today and backdated entries are accurate
+      const sessionResults = await Promise.all(
+        habits.map(async (h) => {
+          if (!h.dbId) return { habit: h, sessions: null as HabitSessionItem[] | null };
+          try {
+            const res = await fetch(`/api/owner/habits/${h.dbId}/sessions`, { cache: 'no-store' });
+            if (!res.ok) return { habit: h, sessions: null as HabitSessionItem[] | null };
+            const rows = (await res.json()) as HabitSessionItem[];
+            return { habit: h, sessions: rows.filter((s) => s.sessionDate === targetDate) };
+          } catch {
+            return { habit: h, sessions: null as HabitSessionItem[] | null };
+          }
+        })
+      );
+
+      for (const { habit, sessions } of sessionResults) {
+        if (sessions && sessions.length > 0) {
+          const doneSessions = sessions.filter((s) => s.status !== 'slip');
+          const slipSessions = sessions.filter((s) => s.status === 'slip');
+          const sumAmount = doneSessions.reduce((acc, s) => acc + (s.minutes || 0), 0);
+          const notes = sessions.map((s) => s.note?.trim()).filter(Boolean);
+          const type = habit.trackingType ?? 'duration';
+
+          let summaryPart = '';
+          if (type === 'quit') {
+            summaryPart = slipSessions.length > 0 ? 'Slip logged' : 'Clean day';
+          } else if (type === 'check') {
+            summaryPart = 'Checked in';
+          } else if (type === 'count') {
+            summaryPart = `${sumAmount} ${habit.unitLabel || 'units'}`;
+          } else {
+            summaryPart = `${sumAmount}m`;
+            totalHabitMins += sumAmount;
+          }
+
+          if (doneSessions.length > 0) completedHabitCount += 1;
+          const streakPart = habit.streak > 0 ? ` · 🔥 ${habit.streak}d streak` : '';
+          const notePart = notes.length > 0 ? ` — _${notes.join('; ')}_` : '';
+          habitLines.push(`- **${habit.name}**: ${summaryPart}${streakPart}${notePart}`);
+        } else if (sessions === null && isToday && habit.loggedToday) {
+          completedHabitCount += 1;
+          const streakPart = habit.streak > 0 ? ` · 🔥 ${habit.streak}d streak` : '';
+          const notePart = habit.lastSession ? ` — _${habit.lastSession}_` : '';
+          habitLines.push(`- **${habit.name}**: Logged today${streakPart}${notePart}`);
+        }
+      }
+
+      // Collect reading sessions logged on targetDate
+      const readingLines: string[] = [];
+      let totalPagesRead = 0;
+      let readingBookCount = 0;
+      for (const b of books) {
+        const daySessions = (b.sessions ?? []).filter((s) => s.sessionDate === targetDate);
+        if (daySessions.length === 0) continue;
+        readingBookCount += 1;
+        const pages = daySessions.reduce((acc, s) => acc + (s.pagesRead || 0), 0);
+        const mins = daySessions.reduce((acc, s) => acc + (s.minutes || 0), 0);
+        totalPagesRead += pages;
+        const notes = daySessions.map((s) => s.note?.trim()).filter(Boolean);
+        const minsPart = mins > 0 ? ` (${mins}m)` : '';
+        const progressPart = b.totalPages > 0 ? ` · ${b.currentPage}/${b.totalPages}p` : '';
+        const notePart = notes.length > 0 ? ` — _${notes.join('; ')}_` : '';
+        readingLines.push(`- **${b.title}**: +${pages} pages${minsPart}${progressPart}${notePart}`);
+      }
+
+      // Collect Study Hub spaced-repetition cards reviewed on targetDate
+      const reviewedCards: StudyNote[] = [];
+      try {
+        const res = await fetch('/api/owner/study', { cache: 'no-store' });
+        if (res.ok) {
+          const allNotes = (await res.json()) as StudyNote[];
+          for (const n of allNotes) {
+            if (toLocalIsoDate(n.lastReviewedAt) === targetDate) {
+              reviewedCards.push(n);
+            }
+          }
+        }
+      } catch {
+        // Optional enrichment; ignore if unavailable
+      }
+
+      if (habitLines.length === 0 && readingLines.length === 0 && reviewedCards.length === 0) {
+        showToast(`No habits, reading sessions, or study reviews logged on ${targetDate} yet.`);
+        return;
+      }
+
+      const sections: string[] = [`### Activity Summary (${targetDate})`];
+      if (habitLines.length > 0) {
+        sections.push(`**Habits**\n${habitLines.join('\n')}`);
+      }
+      if (readingLines.length > 0) {
+        sections.push(`**Reading**\n${readingLines.join('\n')}`);
+      }
+      if (reviewedCards.length > 0) {
+        const cardTitles = reviewedCards
+          .slice(0, 6)
+          .map((c) => `*${c.title}*`)
+          .join(', ');
+        const extra = reviewedCards.length > 6 ? ` +${reviewedCards.length - 6} more` : '';
+        sections.push(
+          `**Study Hub Reviews**\n- Revised **${reviewedCards.length} ${reviewedCards.length === 1 ? 'card' : 'cards'}**: ${cardTitles}${extra}`
+        );
+      }
+
+      const block = sections.join('\n\n');
+      setBody((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${block}` : block));
+      setPreviewTab('write');
+
+      if (!highlights.trim()) {
+        const parts: string[] = [];
+        if (completedHabitCount > 0) {
+          parts.push(
+            totalHabitMins > 0
+              ? `Completed ${completedHabitCount} ${completedHabitCount === 1 ? 'habit' : 'habits'} (${totalHabitMins}m)`
+              : `Completed ${completedHabitCount} ${completedHabitCount === 1 ? 'habit' : 'habits'}`
+          );
+        }
+        if (totalPagesRead > 0) {
+          parts.push(`read ${totalPagesRead}p across ${readingBookCount} ${readingBookCount === 1 ? 'book' : 'books'}`);
+        }
+        if (reviewedCards.length > 0) {
+          parts.push(`revised ${reviewedCards.length} Study Hub ${reviewedCards.length === 1 ? 'card' : 'cards'}`);
+        }
+        if (parts.length > 0) {
+          const line = parts.join(' · ');
+          setHighlights(line.charAt(0).toUpperCase() + line.slice(1));
+        }
+      }
+
+      showToast(`Inserted activity summary for ${targetDate}`);
+    } finally {
+      setLoadingActivity(false);
+    }
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -528,27 +689,43 @@ export default function JournalWorkspace({
                 </div>
 
                 <div>
-                  <div className="mb-1 flex items-center justify-between">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                     <label className="text-[11px] font-medium text-muted">Reflection / Journal Body (Markdown) *</label>
-                    <div className="flex rounded-lg border border-hairline bg-obsidian p-0.5 text-[10px]">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setPreviewTab('write')}
-                        className={`rounded px-2 py-0.5 font-semibold ${
-                          previewTab === 'write' ? 'bg-brand text-brandInk' : 'text-muted'
-                        }`}
+                        disabled={loadingActivity || saving}
+                        onClick={handleInsertActivity}
+                        className="inline-flex items-center gap-1 rounded-lg border border-mastery/40 bg-mastery/10 px-2.5 py-1 text-[10px] font-semibold text-mastery transition hover:bg-mastery/20 disabled:opacity-50"
+                        title="Pull habits, reading sessions, and study reviews logged on the selected date"
                       >
-                        Write
+                        <Zap className="h-3 w-3" />
+                        {loadingActivity
+                          ? 'Pulling...'
+                          : entryDate === isoDateOffset(0)
+                            ? "Insert Today's Activity"
+                            : `Insert ${entryDate} Activity`}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewTab('preview')}
-                        className={`rounded px-2 py-0.5 font-semibold ${
-                          previewTab === 'preview' ? 'bg-brand text-brandInk' : 'text-muted'
-                        }`}
-                      >
-                        Preview
-                      </button>
+                      <div className="flex rounded-lg border border-hairline bg-obsidian p-0.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewTab('write')}
+                          className={`rounded px-2 py-0.5 font-semibold ${
+                            previewTab === 'write' ? 'bg-brand text-brandInk' : 'text-muted'
+                          }`}
+                        >
+                          Write
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewTab('preview')}
+                          className={`rounded px-2 py-0.5 font-semibold ${
+                            previewTab === 'preview' ? 'bg-brand text-brandInk' : 'text-muted'
+                          }`}
+                        >
+                          Preview
+                        </button>
+                      </div>
                     </div>
                   </div>
                   {previewTab === 'write' ? (
