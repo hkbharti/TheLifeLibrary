@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -57,17 +58,26 @@ public class OwnerSecurity {
                 new AuthorizationDecision(allowed(authentication.get().getPrincipal())))
             .anyRequest().denyAll())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-            .logout(logout -> logout.logoutSuccessUrl(login + "?signedOut=1").deleteCookies("HUBSESSION"));
+            .logout(logout -> logout.logoutSuccessUrl(baseUrl + "/?signedOut=1").deleteCookies("HUBSESSION"));
         if (clients.getIfAvailable() != null) {
+            ClientRegistrationRepository repo = clients.getObject();
+            DefaultOAuth2AuthorizationRequestResolver authResolver =
+                new DefaultOAuth2AuthorizationRequestResolver(repo, "/oauth2/authorization");
+            authResolver.setAuthorizationRequestCustomizer(builder ->
+                builder.additionalParameters(params -> params.put("prompt", "login"))
+            );
+
             http.addFilterBefore(hubProxyOriginFilter(baseUrl), SecurityContextHolderFilter.class);
-            http.oauth2Login(oauth -> oauth.failureUrl(login + "?failed=1")
+            http.oauth2Login(oauth -> oauth
+                .authorizationEndpoint(ep -> ep.authorizationRequestResolver(authResolver))
+                .failureUrl(login + "?failed=1")
                 .successHandler((request, response, authentication) -> {
                     if (!allowed(authentication.getPrincipal())) {
                         request.getSession().invalidate();
                         response.sendRedirect(login + "?denied=1");
                         return;
                     }
-                    response.sendRedirect(baseUrl + "/");
+                    response.sendRedirect(baseUrl + "/?loggedIn=1");
                 }));
         }
         if (decoders.getIfAvailable() != null) {

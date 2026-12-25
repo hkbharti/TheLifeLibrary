@@ -300,6 +300,61 @@ export function HubProvider({
     }, 2800);
   }, []);
 
+  // Tab-scoped session guard + bfcache protection:
+  // - Closing a tab clears sessionStorage; reopening in a fresh tab auto-terminates leftover HUBSESSION.
+  // - Restoring a page from browser Back/Forward cache reloads so stale authenticated DOM never flashes.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const TAB_AUTH_KEY = 'hub-tab-auth';
+
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener('pageshow', onPageShow);
+
+    try {
+      const url = new URL(window.location.href);
+      const justLoggedIn = url.searchParams.get('loggedIn') === '1';
+      const justSignedOut = url.searchParams.get('signedOut') === '1';
+
+      if (justSignedOut) {
+        window.sessionStorage.removeItem(TAB_AUTH_KEY);
+        url.searchParams.delete('signedOut');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        showToast('Signed out of Owner Mode');
+      } else if (isOwner && justLoggedIn) {
+        window.sessionStorage.setItem(TAB_AUTH_KEY, '1');
+        url.searchParams.delete('loggedIn');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      } else if (isOwner && initialCsrf) {
+        const hasTabSession = window.sessionStorage.getItem(TAB_AUTH_KEY) === '1';
+        if (!hasTabSession) {
+          // New tab opened with a leftover browser cookie from a closed tab -> sign out cleanly
+          const body = new URLSearchParams({ _csrf: initialCsrf }).toString();
+          void fetch('/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body,
+            credentials: 'same-origin',
+            redirect: 'manual',
+          }).finally(() => {
+            window.location.replace('/');
+          });
+        }
+      } else if (!isOwner) {
+        window.sessionStorage.removeItem(TAB_AUTH_KEY);
+      }
+    } catch {
+      // Ignore storage access errors in restricted privacy contexts
+    }
+
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [isOwner, initialCsrf, showToast]);
+
   const copyToClipboard = useCallback(
     (text: string, successMessage: string) => {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {

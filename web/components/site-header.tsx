@@ -219,7 +219,16 @@ export default function SiteHeader() {
             {isOwner && apiUrl && csrf && (
               <>
                 <span className="hidden sm:block h-5 w-px bg-hairline" aria-hidden="true" />
-                <form method="post" action="/logout" className="hidden sm:block shrink-0">
+                <form
+                  method="post"
+                  action="/logout"
+                  onSubmit={() => {
+                    try {
+                      window.sessionStorage.removeItem('hub-tab-auth');
+                    } catch {}
+                  }}
+                  className="hidden sm:block shrink-0"
+                >
                   <input type="hidden" name="_csrf" value={csrf} />
                   <button
                     type="submit"
@@ -315,7 +324,16 @@ export default function SiteHeader() {
                 </>
               )}
               {isOwner && apiUrl && csrf && (
-                <form method="post" action="/logout" className="col-span-2">
+                <form
+                  method="post"
+                  action="/logout"
+                  onSubmit={() => {
+                    try {
+                      window.sessionStorage.removeItem('hub-tab-auth');
+                    } catch {}
+                  }}
+                  className="col-span-2"
+                >
                   <input type="hidden" name="_csrf" value={csrf} />
                   <button
                     type="submit"

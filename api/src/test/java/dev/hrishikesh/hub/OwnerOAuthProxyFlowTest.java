@@ -84,6 +84,10 @@ class OwnerOAuthProxyFlowTest {
                     || location.contains("redirect_uri=https%3A%2F%2Fthelifelibrary-web.onrender.com%2Flogin%2Foauth2%2Fcode%2Fhub"),
                 "Expected first-party web callback URI in OAuth2 redirect: " + location
             );
+            assertTrue(
+                location.contains("prompt=login"),
+                "Expected prompt=login to prevent silent SSO auto-login after logout: " + location
+            );
             String setCookie = authStart.headers().firstValue("Set-Cookie").orElse("");
             assertTrue(setCookie.contains("HUBSESSION="), "Expected HUBSESSION cookie on OAuth2 start");
 
