@@ -1,0 +1,33 @@
+name: Keep Render Services Warm
+
+on:
+  schedule:
+    # Every 10 minutes during peak recruiter & daily usage hours (02:00–18:59 UTC = 07:30–00:29 IST)
+    # Pair with UptimeRobot or cron-job.org (see docs/DEPLOYMENT.md) for 24/7 zero-minute pings.
+    - cron: '*/10 2-18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keep-warm-render
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Ping Render API & Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Warm Spring Boot API (/actuator/health)
+        run: |
+          echo "==> Pinging https://thelifelibrary-api.onrender.com/actuator/health"
+          curl -sS --max-time 60 -w "\nAPI HTTP %{http_code} in %{time_total}s\n" \
+            "https://thelifelibrary-api.onrender.com/actuator/health"
+
+      - name: Warm Next.js Web (/)
+        run: |
+          echo "==> Pinging https://thelifelibrary-web.onrender.com/"
+          curl -sS -o /dev/null --max-time 60 -w "WEB HTTP %{http_code} in %{time_total}s\n" \
+            "https://thelifelibrary-web.onrender.com/"

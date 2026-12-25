@@ -121,3 +121,26 @@ Flyway executes each PostgreSQL migration inside a transaction, so a syntax or c
 1. Put the API into read-only / maintenance mode or pause writes.
 2. Restore from the latest Render automated snapshot or VPS `pg_dump` archive (`scripts/backup-db.sh`), or re-import personal data from your downloaded Owner JSON backup (`/api/owner/export`).
 3. Verify row counts across `project_item`, `vault_note`, `study_note`, `book_item`, `habit_track`, and `journal_entry`, then re-enable traffic and confirm `/actuator/health` and Owner sign-in.
+
+---
+
+## 5. Zero Cold-Start Experience on Render Free Tier
+
+Render free web services spin down after 15 minutes of inactivity, which can cause a 30–50 second cold start for a recruiter opening your resume link. Two complementary options keep both services warm:
+
+### Option A: Built-In GitHub Actions Keep-Warm (Active Automatically)
+[`.github/workflows/keep-warm.yml`](../.github/workflows/keep-warm.yml) automatically pings both Render services every 10 minutes during daytime/evening hours (`02:00–18:59 UTC` / `07:30 AM – 12:29 AM IST`) and can be triggered manually via **GitHub Actions → Keep Render Services Warm → Run workflow**.
+
+### Option B: External 24/7 Free Monitor (UptimeRobot or cron-job.org — Recommended)
+For true 24/7 zero-jitter pings without consuming GitHub Actions minutes, configure **two free HTTP(S) monitors** (10-minute interval, 45–60s request timeout):
+
+| Monitor Name | Method & URL | Interval | Expected Check |
+| --- | --- | :---: | --- |
+| **TheLifeLibrary API** | `GET https://thelifelibrary-api.onrender.com/actuator/health` | Every `10` min | HTTP `200` (Keyword: `"UP"`) |
+| **TheLifeLibrary Web** | `GET https://thelifelibrary-web.onrender.com/` | Every `10` min | HTTP `200` |
+
+**Quick Setup (2 minutes):**
+1. Sign in to [UptimeRobot](https://uptimerobot.com/) (Free plan: 50 monitors, 5-min minimum interval) or [cron-job.org](https://cron-job.org/) (Free plan: custom 10-min schedule).
+2. Create the two `GET` monitors above (for **API**, optionally set Monitor Type to *Keyword* with `"UP"` so you also get an email alert if PostgreSQL or Spring goes down).
+3. Once your external 24/7 monitor is active, you can optionally disable `.github/workflows/keep-warm.yml` in GitHub Actions to save Actions minutes.
+
