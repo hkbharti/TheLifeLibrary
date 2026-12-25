@@ -27,8 +27,20 @@ jobs:
         env:
           DOCKER_BUILDKIT: "1"
         run: |
-          docker build -t "${API_REPO}:${{ steps.meta.outputs.sha }}" -t "${API_REPO}:latest" ./api
-          docker build -t "${WEB_REPO}:${{ steps.meta.outputs.sha }}" -t "${WEB_REPO}:latest" ./web
+          retry_build() {
+            local attempt=1
+            until "$@"; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: Command failed after ${attempt} attempts: $*" >&2
+                return 1
+              fi
+              echo "Transient build error (attempt ${attempt}/3); retrying in 10s..." >&2
+              attempt=$((attempt + 1))
+              sleep 10
+            done
+          }
+          retry_build docker build -t "${API_REPO}:${{ steps.meta.outputs.sha }}" -t "${API_REPO}:latest" ./api
+          retry_build docker build -t "${WEB_REPO}:${{ steps.meta.outputs.sha }}" -t "${WEB_REPO}:latest" ./web
 
       - name: Run ephemeral 3-container smoke test
         env:
