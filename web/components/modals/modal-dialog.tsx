@@ -148,7 +148,7 @@ export function ModalDialog({
         aria-labelledby={labelledBy}
         aria-label={labelledBy ? undefined : label}
         tabIndex={-1}
-        className={`outline-none ${panelClassName}`}
+        className={`outline-none overscroll-contain ${panelClassName}`}
       >
         {children}
       </PanelTag>

@@ -40,6 +40,7 @@ import {
 import { useHub, type NewHabitInput } from './hub-provider';
 import { WeeklyReviewCard } from './weekly-review-card';
 import { ApiOutageBanner } from './api-outage-banner';
+import { ModalDialog } from './modals/modal-dialog';
 
 const HABIT_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
@@ -943,18 +944,22 @@ export default function HabitsWorkspace({
       </div>
 
       {/* EDIT HABIT MODAL (PORTALED TO VIEWPORT BODY) */}
-      {editingHabit && isOwner && typeof document !== 'undefined' &&
+      {isOwner && typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !saving) setEditingHabit(null);
-            }}
+          <ModalDialog
+            open={Boolean(editingHabit)}
+            onClose={() => setEditingHabit(null)}
+            canClose={!saving}
+            labelledBy="edit-habit-modal-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">Edit Habit Track</h2>
+            {editingHabit && (
+              <>
+                <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+                  <div>
+                    <h2 id="edit-habit-modal-title" className="font-display text-base font-bold text-ink">
+                      Edit Habit Track
+                    </h2>
                   <p className="text-xs text-muted">Customize tracking mode, category, target &amp; privacy</p>
                 </div>
                 <button
@@ -1156,26 +1161,29 @@ export default function HabitsWorkspace({
                   </button>
                 </div>
               </form>
-            </div>
-          </div>,
+              </>
+            )}
+          </ModalDialog>,
           document.body
         )}
 
       {/* HABIT SESSION HISTORY & BACKDATE MODAL */}
-      {sessionsHabit && isOwner && typeof document !== 'undefined' &&
+      {isOwner && typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !savingSession) setSessionsHabit(null);
-            }}
+          <ModalDialog
+            open={Boolean(sessionsHabit)}
+            onClose={() => setSessionsHabit(null)}
+            canClose={!savingSession}
+            labelledBy="habit-sessions-modal-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">
-                    {sessionsHabit.name} — Logs &amp; Backdate
-                  </h2>
+            {sessionsHabit && (
+              <>
+                <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+                  <div>
+                    <h2 id="habit-sessions-modal-title" className="font-display text-base font-bold text-ink">
+                      {sessionsHabit.name} — Logs &amp; Backdate
+                    </h2>
                   <p className="text-xs text-muted">
                     Log any past date, correct entries, or remove a log — streaks recompute automatically.
                   </p>
@@ -1416,24 +1424,29 @@ export default function HabitsWorkspace({
                   </div>
                 )}
               </div>
-            </div>
-          </div>,
+              </>
+            )}
+          </ModalDialog>,
           document.body
         )}
 
       {/* RESET HABIT STREAK / HISTORY MODAL */}
-      {resettingHabit && isOwner && typeof document !== 'undefined' &&
+      {isOwner && typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !resetting) setResettingHabit(null);
-            }}
+          <ModalDialog
+            open={Boolean(resettingHabit)}
+            onClose={() => setResettingHabit(null)}
+            canClose={!resetting}
+            labelledBy="reset-habit-modal-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">Reset Habit Streak</h2>
+            {resettingHabit && (
+              <>
+                <div className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-4">
+                  <div>
+                    <h2 id="reset-habit-modal-title" className="font-display text-base font-bold text-ink">
+                      Reset Habit Streak
+                    </h2>
                   <p className="text-xs text-muted">{resettingHabit.name}</p>
                 </div>
                 <button
@@ -1538,8 +1551,9 @@ export default function HabitsWorkspace({
                   </button>
                 </div>
               </form>
-            </div>
-          </div>,
+              </>
+            )}
+          </ModalDialog>,
           document.body
         )}
     </section>

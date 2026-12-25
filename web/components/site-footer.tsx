@@ -18,7 +18,7 @@ export default function SiteFooter() {
             </span>
           </div>
           <p className="text-xs text-muted">
-            Personal Portfolio &amp; Knowledge Hub — built with Keycloak OIDC RBAC and live PostgreSQL persistence.
+            Personal Portfolio &amp; Knowledge Hub — built with Auth0 / OIDC RBAC and live PostgreSQL persistence.
           </p>
         </div>
 

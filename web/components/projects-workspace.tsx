@@ -24,6 +24,7 @@ import {
 import { ASCII_BLUEPRINT_COMPACT } from '../lib/hub-data';
 import type { ProjectItem, ProjectPayload, ProjectPreviewType } from '../lib/projects';
 import { useHub } from './hub-provider';
+import { ModalDialog } from './modals/modal-dialog';
 import CpuVisualizer from './cpu-visualizer';
 
 function slugify(value: string): string {
@@ -689,7 +690,7 @@ export default function ProjectsWorkspace({
                         <div className="space-y-2">
                           {[
                             ['01 // Client [LIVE]', 'Next.js 16 App Router (SSR + RBAC UI)', 'text-brand'],
-                            ['02 // Core API [LIVE]', 'Java 21 + Spring Boot 4 + Keycloak OIDC', 'text-mastery'],
+                            ['02 // Core API [LIVE]', 'Java 21 + Spring Boot 4 + Auth0 OIDC', 'text-mastery'],
                             ['03 // ML Engine [PLANNED]', 'Python FastAPI + all-MiniLM-L6-v2 ONNX', 'text-progress'],
                             ['04 // Storage [PG LIVE]', 'PostgreSQL 16 + Flyway (pgvector/Redis Planned)', 'text-brand'],
                           ].map(([tier, desc, color]) => (
@@ -789,20 +790,20 @@ export default function ProjectsWorkspace({
       )}
 
       {/* ADD / EDIT PROJECT MODAL (OWNER ONLY — PORTALED TO VIEWPORT BODY) */}
-      {modalOpen && isOwner && typeof document !== 'undefined' &&
+      {isOwner && typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !saving) setModalOpen(false);
-            }}
+          <ModalDialog
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            canClose={!saving}
+            labelledBy="project-editor-modal-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline bg-surface px-6 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">
-                    {editingId ? 'Edit Project Details' : 'Add New Project'}
-                  </h2>
+            <div className="flex shrink-0 items-center justify-between border-b border-hairline bg-surface px-6 py-4">
+              <div>
+                <h2 id="project-editor-modal-title" className="font-display text-base font-bold text-ink">
+                  {editingId ? 'Edit Project Details' : 'Add New Project'}
+                </h2>
                   <p className="text-xs text-muted">
                     Persisted directly to PostgreSQL via Spring Boot <code className="font-mono">/api/owner/projects</code>
                   </p>
@@ -1142,8 +1143,7 @@ export default function ProjectsWorkspace({
                 </div>
               </div>
               </form>
-            </div>
-          </div>,
+          </ModalDialog>,
           document.body
         )}
     </section>

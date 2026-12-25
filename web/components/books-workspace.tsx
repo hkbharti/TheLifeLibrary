@@ -6,6 +6,7 @@ import { Eye, FileText, Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { BookItem } from '../lib/hub-data';
 import { useHub, type NewBookInput } from './hub-provider';
 import { ApiOutageBanner } from './api-outage-banner';
+import { ModalDialog } from './modals/modal-dialog';
 
 const BOOK_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
@@ -324,18 +325,22 @@ export default function BooksWorkspace({
       </div>
 
       {/* EDIT BOOK MODAL (PORTALED TO VIEWPORT BODY) */}
-      {editingBook && isOwner && typeof document !== 'undefined' &&
+      {isOwner && typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !saving) setEditingBook(null);
-            }}
+          <ModalDialog
+            open={Boolean(editingBook)}
+            onClose={() => setEditingBook(null)}
+            canClose={!saving}
+            labelledBy="edit-book-modal-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">Edit Book Details</h2>
+            {editingBook && (
+              <>
+                <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+                  <div>
+                    <h2 id="edit-book-modal-title" className="font-display text-base font-bold text-ink">
+                      Edit Book Details
+                    </h2>
                   <p className="text-xs text-muted">
                     Persisted to PostgreSQL via <code className="font-mono">/api/owner/books/{editingBook.dbId}</code>
                   </p>
@@ -498,8 +503,9 @@ export default function BooksWorkspace({
                   </button>
                 </div>
               </form>
-            </div>
-          </div>,
+              </>
+            )}
+          </ModalDialog>,
           document.body
         )}
     </section>

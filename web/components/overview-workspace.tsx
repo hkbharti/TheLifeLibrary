@@ -1426,7 +1426,7 @@ export default function OverviewWorkspace({
                 <strong className="text-ink">Java 21 / Spring Boot 4</strong> backend,{' '}
                 <strong className="text-ink">Next.js 16</strong> App Router,{' '}
                 <strong className="text-ink">PostgreSQL 16 + Flyway</strong>, and{' '}
-                <strong className="text-ink">Auth0 / Keycloak OIDC</strong> first-party RBAC. Includes a Markdown Knowledge
+                <strong className="text-ink">Auth0 / OIDC</strong> first-party RBAC. Includes a Markdown Knowledge
                 Vault (tags, <code className="font-mono text-ink">[[backlinks]]</code>, revision restore), Reading Journal,
                 Flexible Habit Tracker (check-ins, quit streaks, 52-week heatmap), ranked full-text search, and automated{' '}
                 <strong className="text-ink">Docker → GHCR → Render</strong> CI/CD.

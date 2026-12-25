@@ -22,6 +22,7 @@ import { localIsoDate } from '../lib/date';
 import type { StudyNote, StudyNoteDifficulty, StudyNoteKind, StudyNoteStatus } from '../lib/journal-study';
 import { ApiOutageBanner } from './api-outage-banner';
 import { useHub } from './hub-provider';
+import { ModalDialog } from './modals/modal-dialog';
 import { MarkdownProse } from './rich-content';
 
 const TOPIC_PRESETS = [
@@ -710,20 +711,20 @@ export default function StudyWorkspace({
       </div>
 
       {/* CREATE / EDIT STUDY NOTE MODAL */}
-      {modalOpen && typeof document !== 'undefined' &&
+      {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !saving) setModalOpen(false);
-            }}
+          <ModalDialog
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            canClose={!saving}
+            labelledBy="study-note-modal-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">
-                    {editingId ? 'Edit Study Entry' : 'Add Topic Study Note / Interview Q&A'}
-                  </h2>
+            <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+              <div>
+                <h2 id="study-note-modal-title" className="font-display text-base font-bold text-ink">
+                  {editingId ? 'Edit Study Entry' : 'Add Topic Study Note / Interview Q&A'}
+                </h2>
                   <p className="text-xs text-muted">Group important points, cheat sheets, and Q&amp;As under any topic</p>
                 </div>
                 <button
@@ -911,8 +912,7 @@ export default function StudyWorkspace({
                   </button>
                 </div>
               </form>
-            </div>
-          </div>,
+          </ModalDialog>,
           document.body
         )}
     </section>
