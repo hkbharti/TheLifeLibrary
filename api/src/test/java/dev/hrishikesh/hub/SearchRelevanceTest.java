@@ -174,6 +174,17 @@ class SearchRelevanceTest {
 
             // Assert strong baseline quality on lexical/technical queries (current PostgreSQL FTS must stay >= 90% Hit@3)
             assertTrue(lexHitAt3 >= 9, "Expected >= 9/10 Hit@3 on technical lexical queries, got " + lexHitAt3 + report);
+
+            // 3. Verify Gzip HTTP response compression on JSON payloads > 1KB
+            var gzipReq = HttpRequest.newBuilder(URI.create(root + "/api/owner/study"))
+                .header("Authorization", "Bearer owner-sub")
+                .header("Accept-Encoding", "gzip")
+                .GET()
+                .build();
+            var gzipRes = client.send(gzipReq, HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, gzipRes.statusCode());
+            assertEquals("gzip", gzipRes.headers().firstValue("Content-Encoding").orElse(""),
+                "Expected Content-Encoding: gzip when server.compression.enabled=true");
         }
     }
 
