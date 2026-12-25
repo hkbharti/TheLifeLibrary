@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Lock, Pencil, Sparkles, Trash2, X } from 'lucide-react';
+import { localIsoDate } from '../../lib/date';
 import { useHub } from '../hub-provider';
 import { ModalDialog } from './modal-dialog';
 
@@ -35,11 +36,7 @@ export function BookDetailModal() {
   const [newChapSummary, setNewChapSummary] = useState('');
   const [addingChapter, setAddingChapter] = useState(false);
 
-  const isoOffset = (days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
-  };
+  const isoOffset = (days: number) => localIsoDate(days);
 
   const [sessionDate, setSessionDate] = useState(() => isoOffset(0));
   const [sessionPagesStr, setSessionPagesStr] = useState('20');

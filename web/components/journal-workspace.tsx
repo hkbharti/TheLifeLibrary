@@ -322,7 +322,11 @@ export default function JournalWorkspace({
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        setFormError(`Failed to save journal entry (${res.status})`);
+        setFormError(
+          res.status === 401
+            ? 'Your owner session expired. Please sign in again to save your journal entry.'
+            : `Failed to save journal entry (${res.status})`
+        );
         return;
       }
       const saved = (await res.json()) as JournalEntry;

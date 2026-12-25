@@ -9,6 +9,7 @@ export async function ownerSession(): Promise<{ csrf: string } | null> {
     headers: { Cookie: 'HUBSESSION=' + encodeURIComponent(session.value) },
     cache: 'no-store',
     redirect: 'error',
+    signal: AbortSignal.timeout(8000),
   });
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error('Owner session unavailable');

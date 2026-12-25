@@ -26,6 +26,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import { localIsoDate } from '../lib/date';
 import {
   HABIT_CATEGORY_PRESETS,
   HABIT_ICON_OPTIONS,
@@ -81,9 +82,7 @@ function getMilestoneBadge(streak: number): string | null {
 }
 
 function isoDateOffset(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return localIsoDate(days);
 }
 
 export default function HabitsWorkspace({

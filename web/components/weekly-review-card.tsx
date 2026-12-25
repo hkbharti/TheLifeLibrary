@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, BookOpen, CheckCircle2, Download, Flame, Shield, Sparkles } from 'lucide-react';
+import { localIsoDate } from '../lib/date';
 import { useHub } from './hub-provider';
 
 export function WeeklyReviewCard({ compact = false }: { compact?: boolean }) {
@@ -10,9 +11,7 @@ export function WeeklyReviewCard({ compact = false }: { compact?: boolean }) {
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const stats = useMemo(() => {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 6);
-    const cutoffIso = cutoff.toISOString().slice(0, 10);
+    const cutoffIso = localIsoDate(-6);
 
     let pagesThisWeek = 0;
     let readingSessionsThisWeek = 0;

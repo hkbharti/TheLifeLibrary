@@ -11,6 +11,7 @@ import {
   type HabitIconName,
   type HabitTrackingType,
 } from '../../lib/hub-data';
+import { localIsoDate } from '../../lib/date';
 import { useHub } from '../hub-provider';
 import { ModalDialog } from './modal-dialog';
 
@@ -64,11 +65,7 @@ export function AdminLogModal() {
   const [newBookTakeaway, setNewBookTakeaway] = useState('');
   const [bookSaving, setBookSaving] = useState(false);
 
-  const isoOffset = (days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
-  };
+  const isoOffset = (days: number) => localIsoDate(days);
 
   const [habitMode, setHabitMode] = useState<'session' | 'new'>('session');
   const [habitId, setHabitId] = useState(habits[0]?.id ?? 'habit-dsa');

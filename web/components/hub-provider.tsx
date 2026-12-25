@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { localIsoDate } from '../lib/date';
 import {
   BookItem,
   DsaEntry,
@@ -826,7 +827,7 @@ export function HubProvider({
 
           if (status === 'done') {
             const heatMins = mode === 'duration' ? mins : 20;
-            const targetDate = sessionDate || new Date().toISOString().slice(0, 10);
+            const targetDate = sessionDate || localIsoDate(0);
             setHeatmapData((prev) =>
               prev.map((day) => {
                 if (day.date !== targetDate) return day;

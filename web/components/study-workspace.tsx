@@ -18,6 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { localIsoDate } from '../lib/date';
 import type { StudyNote, StudyNoteDifficulty, StudyNoteKind, StudyNoteStatus } from '../lib/journal-study';
 import { ApiOutageBanner } from './api-outage-banner';
 import { useHub } from './hub-provider';
@@ -77,7 +78,7 @@ export default function StudyWorkspace({
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [busyStatusId, setBusyStatusId] = useState<number | null>(null);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => localIsoDate(0), []);
   const isDueToday = (n: StudyNote) => !n.nextReviewDate || n.nextReviewDate <= todayIso;
   const dueCount = useMemo(
     () => notes.filter((n) => (selectedTopic === 'All' || n.topic === selectedTopic) && isDueToday(n)).length,
@@ -211,7 +212,11 @@ export default function StudyWorkspace({
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        setFormError(`Failed to save study note (${res.status})`);
+        setFormError(
+          res.status === 401
+            ? 'Your owner session expired. Please sign in again to save your study note.'
+            : `Failed to save study note (${res.status})`
+        );
         return;
       }
       const saved = (await res.json()) as StudyNote;

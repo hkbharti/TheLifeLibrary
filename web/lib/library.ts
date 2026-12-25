@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { localIsoDate } from './date';
 import {
   INITIAL_BOOKS,
   INITIAL_HABITS,
@@ -15,11 +16,8 @@ export type LibraryLoadResult<T> = {
 
 export function emptyHeatmap364(): HeatmapDay[] {
   const days: HeatmapDay[] = [];
-  const today = new Date();
   for (let i = 363; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    days.push({ date: d.toISOString().slice(0, 10), dsa: 0, reading: 0, hobbies: 0 });
+    days.push({ date: localIsoDate(-i), dsa: 0, reading: 0, hobbies: 0 });
   }
   return days;
 }
