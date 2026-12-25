@@ -740,13 +740,6 @@ export function HubProvider({
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         router.push(isOwner ? '/projects' : '/login');
-      } else if (e.key === 'Escape') {
-        setBriefOpen(false);
-        setCommandOpen(false);
-        setArchModal(null);
-        setResumeOpen(false);
-        setAdminModal(null);
-        setActiveBookId(null);
       }
     }
     window.addEventListener('keydown', onKeyDown);

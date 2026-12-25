@@ -19,6 +19,7 @@ import type { HabitSessionItem } from '../lib/hub-data';
 import type { JournalEntry, StudyNote } from '../lib/journal-study';
 import { ApiOutageBanner } from './api-outage-banner';
 import { useHub } from './hub-provider';
+import { ModalDialog } from './modals/modal-dialog';
 import { MarkdownProse } from './rich-content';
 
 const MOOD_OPTIONS = [
@@ -95,15 +96,10 @@ export default function JournalWorkspace({
     if (!modalOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) setModalOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prev;
-      window.removeEventListener('keydown', onKey);
     };
-  }, [modalOpen, saving]);
+  }, [modalOpen]);
 
   const categories = useMemo(() => {
     const uniq = Array.from(new Set(entries.map((e) => e.category).filter(Boolean)));
@@ -556,20 +552,20 @@ export default function JournalWorkspace({
       )}
 
       {/* CREATE / EDIT JOURNAL MODAL */}
-      {modalOpen && typeof document !== 'undefined' &&
+      {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !saving) setModalOpen(false);
-            }}
+          <ModalDialog
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            canClose={!saving}
+            labelledBy="journal-modal-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">
-                    {editingId ? 'Edit Journal Entry' : 'New Journal Entry'}
-                  </h2>
+            <div className="flex shrink-0 items-center justify-between border-b border-hairline px-6 py-4">
+              <div>
+                <h2 id="journal-modal-title" className="font-display text-base font-bold text-ink">
+                  {editingId ? 'Edit Journal Entry' : 'New Journal Entry'}
+                </h2>
                   <p className="text-xs text-muted">Private Owner log • supports Markdown &amp; [[vault-slug]] links</p>
                 </div>
                 <button
@@ -785,8 +781,7 @@ export default function JournalWorkspace({
                   </button>
                 </div>
               </form>
-            </div>
-          </div>,
+          </ModalDialog>,
           document.body
         )}
     </section>
