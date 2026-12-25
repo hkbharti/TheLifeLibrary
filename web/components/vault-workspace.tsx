@@ -5,17 +5,21 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Copy,
   Eye,
   EyeOff,
+  GitCompare,
   History,
   KeyRound,
   Lightbulb,
   Lock,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Save,
   Search,
   Sparkles,
   Tag,
@@ -28,8 +32,10 @@ import {
 } from '../lib/hub-data';
 import type { Note, NotePayload, NoteRevision } from '../lib/vault';
 import { useHub } from './hub-provider';
+import { ModalDialog } from './modals/modal-dialog';
 import { CodeBlock, MarkdownProse } from './rich-content';
 import VaultExportButton from './vault-export-button';
+import { VaultRevisionDiff } from './vault-revision-diff';
 
 function DiffBadge({ diff }: { diff: 'Easy' | 'Medium' | 'Hard' }) {
   if (diff === 'Easy') {
@@ -111,6 +117,64 @@ function fromNote(n: Note): NoteFormState {
   };
 }
 
+type SavedLocalDraft = {
+  form: NoteFormState;
+  savedAt: string;
+  baseVersion?: number;
+};
+
+function draftStorageKey(noteId: number | null): string {
+  return `thelifelibrary:vault-draft:${noteId !== null ? `note-${noteId}` : 'new'}`;
+}
+
+function readLocalDraft(noteId: number | null): SavedLocalDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(draftStorageKey(noteId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedLocalDraft;
+    if (!parsed || typeof parsed !== 'object' || !parsed.form) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalDraft(noteId: number | null, draft: SavedLocalDraft): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(draftStorageKey(noteId), JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+function clearLocalDraft(noteId: number | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(draftStorageKey(noteId));
+  } catch {
+    // Ignore
+  }
+}
+
+function formsEqual(a: NoteFormState, b: NoteFormState): boolean {
+  return (
+    a.slug === b.slug &&
+    a.title === b.title &&
+    a.topic === b.topic &&
+    a.difficulty === b.difficulty &&
+    a.timeComplexity === b.timeComplexity &&
+    a.spaceComplexity === b.spaceComplexity &&
+    a.body === b.body &&
+    a.edgeCases === b.edgeCases &&
+    a.tagsText === b.tagsText &&
+    a.code === b.code &&
+    a.pythonCode === b.pythonCode &&
+    a.published === b.published
+  );
+}
+
 export default function VaultWorkspace({
   publishedNotes,
   isSampleMode,
@@ -139,12 +203,18 @@ export default function VaultWorkspace({
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
+  const [baselineForm, setBaselineForm] = useState<NoteFormState>(emptyNoteForm());
   const [slugTouched, setSlugTouched] = useState(false);
   const [previewTab, setPreviewTab] = useState<'write' | 'preview' | 'history'>('write');
   const [revisions, setRevisions] = useState<NoteRevision[]>([]);
   const [loadingRevisions, setLoadingRevisions] = useState(false);
+  const [comparingRevId, setComparingRevId] = useState<number | null>(null);
   const [restoringRevId, setRestoringRevId] = useState<number | null>(null);
   const [form, setForm] = useState<NoteFormState>(emptyNoteForm());
+  const [recoverableDraft, setRecoverableDraft] = useState<SavedLocalDraft | null>(null);
+  const [autosavedAt, setAutosavedAt] = useState<string | null>(null);
+  const [conflictDetected, setConflictDetected] = useState(false);
+  const [reloadingLatest, setReloadingLatest] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -158,15 +228,28 @@ export default function VaultWorkspace({
     if (!editorOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) setEditorOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prev;
-      window.removeEventListener('keydown', onKey);
     };
-  }, [editorOpen, saving]);
+  }, [editorOpen]);
+
+  // Debounced local draft autosave whenever the owner modifies an open note
+  useEffect(() => {
+    if (!editorOpen || recoverableDraft) return;
+    if (formsEqual(form, baselineForm)) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const savedAt = new Date().toISOString();
+      writeLocalDraft(editingId, {
+        form,
+        savedAt,
+        baseVersion: editingVersion,
+      });
+      setAutosavedAt(savedAt);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [editorOpen, editingId, editingVersion, form, baselineForm, recoverableDraft]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -204,26 +287,84 @@ export default function VaultWorkspace({
   }, [dbNotes, query, topic]);
 
   function openCreateNote() {
+    const base = emptyNoteForm();
+    const saved = readLocalDraft(null);
     setEditingId(null);
     setEditingVersion(undefined);
+    setBaselineForm(base);
     setSlugTouched(false);
     setPreviewTab('write');
     setRevisions([]);
-    setForm(emptyNoteForm());
+    setComparingRevId(null);
+    setForm(base);
+    setRecoverableDraft(saved && !formsEqual(saved.form, base) ? saved : null);
+    setAutosavedAt(null);
+    setConflictDetected(false);
     setFormError(null);
     setEditorOpen(true);
   }
 
   function openEditNote(note: Note) {
     if (!note.id) return;
+    const base = fromNote(note);
+    const saved = readLocalDraft(note.id);
     setEditingId(note.id);
     setEditingVersion(note.version);
+    setBaselineForm(base);
     setSlugTouched(true);
     setPreviewTab('write');
     setRevisions([]);
-    setForm(fromNote(note));
+    setComparingRevId(null);
+    setForm(base);
+    setRecoverableDraft(saved && !formsEqual(saved.form, base) ? saved : null);
+    setAutosavedAt(null);
+    setConflictDetected(false);
     setFormError(null);
     setEditorOpen(true);
+  }
+
+  function handleRecoverDraft() {
+    if (!recoverableDraft) return;
+    setForm(recoverableDraft.form);
+    if (recoverableDraft.form.slug) setSlugTouched(true);
+    setAutosavedAt(recoverableDraft.savedAt);
+    setRecoverableDraft(null);
+    showToast('Recovered interrupted local draft');
+  }
+
+  function handleDiscardDraft() {
+    clearLocalDraft(editingId);
+    setRecoverableDraft(null);
+    setAutosavedAt(null);
+    showToast('Discarded local draft');
+  }
+
+  async function handleReloadLatestFromServer() {
+    if (!editingId) return;
+    setReloadingLatest(true);
+    try {
+      const res = await fetch('/api/owner/notes', { cache: 'no-store' });
+      if (!res.ok) {
+        showToast('Could not reload latest notes from server');
+        return;
+      }
+      const list = (await res.json()) as Note[];
+      const latest = list.find((n) => n.id === editingId);
+      if (!latest) {
+        showToast('This note no longer exists on the server');
+        return;
+      }
+      setDbNotes(list);
+      const base = fromNote(latest);
+      setEditingVersion(latest.version);
+      setBaselineForm(base);
+      setForm(base);
+      setConflictDetected(false);
+      setFormError(null);
+      showToast(`Loaded latest server version (v${latest.version ?? 1})`);
+    } finally {
+      setReloadingLatest(false);
+    }
   }
 
   async function loadRevisions(noteId: number) {
@@ -251,9 +392,15 @@ export default function VaultWorkspace({
         return;
       }
       const restored = (await res.json()) as Note;
+      const base = fromNote(restored);
       setDbNotes((prev) => (prev ?? []).map((n) => (n.id === restored.id ? restored : n)));
       setEditingVersion(restored.version);
-      setForm(fromNote(restored));
+      setBaselineForm(base);
+      setForm(base);
+      clearLocalDraft(editingId);
+      setAutosavedAt(null);
+      setRecoverableDraft(null);
+      setComparingRevId(null);
       setPreviewTab('write');
       showToast(`Restored "${restored.title}" from revision #${rev.id}`);
       router.refresh();
@@ -298,7 +445,9 @@ export default function VaultWorkspace({
       if (!res.ok) {
         let msg = `Request failed (${res.status})`;
         if (res.status === 409) {
-          msg = 'Conflict: a newer edit exists (another tab updated this note) or the slug is already in use. Close and reload before saving.';
+          setConflictDetected(true);
+          msg =
+            'Conflict: a newer edit exists on the server (another tab updated this note) or the slug is already in use. Your draft is safely autosaved locally — reload the latest server version before saving.';
         }
         if (res.status === 401 || res.status === 403) msg = 'Owner session expired. Please sign in again.';
         setFormError(msg);
@@ -306,6 +455,10 @@ export default function VaultWorkspace({
       }
 
       const saved = (await res.json()) as Note;
+      clearLocalDraft(editingId);
+      setAutosavedAt(null);
+      setRecoverableDraft(null);
+      setConflictDetected(false);
       setDbNotes((prev) => {
         const list = prev ?? [];
         return editingId ? list.map((n) => (n.id === saved.id ? saved : n)) : [saved, ...list];
@@ -885,125 +1038,218 @@ export default function VaultWorkspace({
       )}
 
       {/* CREATE / EDIT NOTE MODAL (PORTALED TO VIEWPORT BODY) */}
-      {editorOpen && isOwner && typeof document !== 'undefined' &&
+      {isOwner && typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !saving) setEditorOpen(false);
-            }}
+          <ModalDialog
+            open={editorOpen}
+            onClose={() => setEditorOpen(false)}
+            canClose={!saving}
+            labelledBy="vault-note-editor-title"
+            panelClassName="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view"
           >
-            <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-modal animate-view">
-              <div className="flex shrink-0 items-center justify-between border-b border-hairline bg-surface px-6 py-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface px-6 py-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 id="vault-note-editor-title" className="font-display text-base font-bold text-ink">
                     {editingId ? 'Edit Vault Note' : 'New Vault Note'}
                   </h2>
-                  <p className="text-xs text-muted">
-                    Persisted to PostgreSQL via Spring Boot <code className="font-mono">/api/owner/notes</code>
-                  </p>
+                  {editingId && editingVersion !== undefined && (
+                    <span className="rounded border border-hairline bg-obsidian px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                      v{editingVersion}
+                    </span>
+                  )}
+                  {autosavedAt && (
+                    <span className="inline-flex items-center gap-1 rounded border border-mastery/30 bg-mastery/10 px-2 py-0.5 font-mono text-[10px] text-mastery">
+                      <Save className="h-2.5 w-2.5" />
+                      Draft saved {new Date(autosavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    </span>
+                  )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex rounded-lg border border-hairline bg-obsidian p-0.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewTab('write')}
-                      className={`rounded-md px-2.5 py-1 font-semibold ${
-                        previewTab === 'write' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
-                      }`}
-                    >
-                      Write
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewTab('preview')}
-                      className={`rounded-md px-2.5 py-1 font-semibold ${
-                        previewTab === 'preview' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
-                      }`}
-                    >
-                      Preview
-                    </button>
-                    {editingId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPreviewTab('history');
-                          loadRevisions(editingId);
-                        }}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
-                          previewTab === 'history' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
-                        }`}
-                      >
-                        <History className="h-3 w-3" />
-                        History
-                      </button>
-                    )}
-                  </div>
+                <p className="text-xs text-muted">
+                  Persisted to PostgreSQL via Spring Boot <code className="font-mono">/api/owner/notes</code>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex rounded-lg border border-hairline bg-obsidian p-0.5 text-xs">
                   <button
                     type="button"
-                    disabled={saving}
-                    onClick={() => setEditorOpen(false)}
-                    className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
-                    aria-label="Close note editor"
+                    onClick={() => setPreviewTab('write')}
+                    className={`rounded-md px-2.5 py-1 font-semibold ${
+                      previewTab === 'write' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                    }`}
                   >
-                    <X className="h-4 w-4" />
+                    Write
                   </button>
-                </div>
-              </div>
-
-              <form onSubmit={handleSaveNote} className="space-y-4 overflow-y-auto p-6">
-                {formError && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400"
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab('preview')}
+                    className={`rounded-md px-2.5 py-1 font-semibold ${
+                      previewTab === 'preview' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                    }`}
                   >
-                    {formError}
-                  </div>
-                )}
+                    Preview
+                  </button>
+                  {editingId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewTab('history');
+                        loadRevisions(editingId);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
+                        previewTab === 'history' ? 'bg-brand text-brandInk' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      <History className="h-3 w-3" />
+                      History
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setEditorOpen(false)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+                  aria-label="Close note editor"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
 
-                {previewTab === 'history' ? (
-                  <div className="space-y-3 rounded-xl border border-hairline bg-obsidian p-4">
-                    <div className="text-xs font-semibold text-ink">
-                      Revision History (saved automatically before each update)
-                    </div>
-                    {loadingRevisions ? (
-                      <p className="py-6 text-center text-xs text-muted">Loading revision history...</p>
-                    ) : revisions.length === 0 ? (
-                      <p className="py-6 text-center text-xs text-muted">
-                        No previous revisions yet. Editing and saving this note will record a snapshot here.
+            <form onSubmit={handleSaveNote} className="space-y-4 overflow-y-auto p-6">
+              {recoverableDraft && (
+                <div
+                  role="status"
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-progress" />
+                    <div>
+                      <div className="font-semibold text-ink">
+                        Interrupted local draft found ({new Date(recoverableDraft.savedAt).toLocaleString()})
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        {editingVersion !== undefined &&
+                        recoverableDraft.baseVersion !== undefined &&
+                        recoverableDraft.baseVersion !== editingVersion
+                          ? `Heads up: server version changed from v${recoverableDraft.baseVersion} to v${editingVersion} since this draft was saved. Recover to merge your text before saving.`
+                          : 'Restore your unsaved edits from this browser or discard them to continue with the saved version.'}
                       </p>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {revisions.map((rev) => (
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleRecoverDraft}
+                      className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white"
+                    >
+                      Recover Draft
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDiscardDraft}
+                      className="rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs text-muted hover:text-ink"
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400 sm:flex-row sm:items-center"
+                >
+                  <span>{formError}</span>
+                  {conflictDetected && editingId && (
+                    <button
+                      type="button"
+                      disabled={reloadingLatest}
+                      onClick={handleReloadLatestFromServer}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-400/40 bg-obsidian px-3 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:text-brand disabled:opacity-60"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${reloadingLatest ? 'animate-spin' : ''}`} />
+                      {reloadingLatest ? 'Reloading...' : 'Reload Latest'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {previewTab === 'history' ? (
+                <div className="space-y-3 rounded-xl border border-hairline bg-obsidian p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-ink">
+                      Revision History (saved transactionally before each update)
+                    </div>
+                    <span className="text-[11px] text-muted">Click Compare to inspect line-by-line changes</span>
+                  </div>
+                  {loadingRevisions ? (
+                    <p className="py-6 text-center text-xs text-muted">Loading revision history...</p>
+                  ) : revisions.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-muted">
+                      No previous revisions yet. Editing and saving this note will record a snapshot here.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {revisions.map((rev) => {
+                        const isComparing = comparingRevId === rev.id;
+                        return (
                           <div
                             key={rev.id}
-                            className="flex flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface p-3.5 sm:flex-row sm:items-center"
+                            className="rounded-xl border border-hairline bg-surface p-3.5"
                           >
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-[10px] font-semibold text-brand">Rev #{rev.id}</span>
-                                <span className="text-[11px] text-muted">
-                                  {new Date(rev.savedAt).toLocaleString()}
-                                </span>
+                            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-[10px] font-semibold text-brand">Rev #{rev.id}</span>
+                                  <span className="text-[11px] text-muted">
+                                    {new Date(rev.savedAt).toLocaleString()}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 truncate text-xs font-semibold text-ink">{rev.title}</div>
+                                <p className="mt-0.5 line-clamp-2 text-[11px] text-muted">{rev.body}</p>
                               </div>
-                              <div className="mt-0.5 truncate text-xs font-semibold text-ink">{rev.title}</div>
-                              <p className="mt-0.5 line-clamp-2 text-[11px] text-muted">{rev.body}</p>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setComparingRevId(isComparing ? null : rev.id)}
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                    isComparing
+                                      ? 'border-brand bg-brand text-brandInk'
+                                      : 'border-hairline bg-obsidian text-ink hover:border-brand/50 hover:text-brand'
+                                  }`}
+                                >
+                                  <GitCompare className="h-3.5 w-3.5" />
+                                  {isComparing ? 'Hide Diff' : 'Compare'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={restoringRevId === rev.id}
+                                  onClick={() => handleRestoreRevision(rev)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk disabled:opacity-60"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  {restoringRevId === rev.id ? 'Restoring...' : 'Restore'}
+                                </button>
+                              </div>
                             </div>
-                            <button
-                              type="button"
-                              disabled={restoringRevId === rev.id}
-                              onClick={() => handleRestoreRevision(rev)}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-brand/40 bg-brand/15 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk disabled:opacity-60"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              {restoringRevId === rev.id ? 'Restoring...' : 'Restore'}
-                            </button>
+
+                            {isComparing && (
+                              <VaultRevisionDiff
+                                revision={rev}
+                                current={form}
+                                targetLabel={editingVersion ? `Current Editor (v${editingVersion})` : 'Current Editor'}
+                              />
+                            )}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ) : previewTab === 'preview' ? (
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : previewTab === 'preview' ? (
                   <div className="space-y-4 rounded-xl border border-hairline bg-obsidian p-5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded border border-brand/30 bg-brand/15 px-2 py-0.5 text-[10.5px] font-semibold text-brand">
@@ -1213,8 +1459,7 @@ export default function VaultWorkspace({
                   </button>
                 </div>
               </form>
-            </div>
-          </div>,
+          </ModalDialog>,
           document.body
         )}
     </section>
