@@ -89,7 +89,13 @@ public class HabitController {
 
     private record HabitSessionRow(long id, LocalDate sessionDate, int minutes, String note, String mood, String status) {}
 
-    private record HabitDateRow(long habitId, LocalDate sessionDate) {}
+    private record HabitDailyAggregateRow(
+        long habitId,
+        LocalDate sessionDate,
+        int doneMinutes,
+        boolean hasDone,
+        boolean hasSlip
+    ) {}
 
     public record HabitRequest(
         String slug,
@@ -549,46 +555,73 @@ public class HabitController {
               ORDER BY id ASC
               """;
         List<HabitRow> rows = jdbc.sql(sql).query(HabitRow.class).list();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
 
-        List<HabitDateRow> allDates = jdbc.sql("""
-            SELECT DISTINCT s.habit_id, s.session_date
-            FROM habit_session s
-            WHERE s.status = 'done'
-              AND NOT EXISTS (
-                  SELECT 1 FROM habit_session sl
-                  WHERE sl.habit_id = s.habit_id
-                    AND sl.session_date = s.session_date
-                    AND sl.status = 'slip'
-              )
-            ORDER BY s.habit_id ASC, s.session_date ASC
+        // Single grouped query across all habit sessions eliminates the 1 + 2N per-habit queries.
+        List<HabitDailyAggregateRow> dailyRows = jdbc.sql("""
+            SELECT habit_id,
+                   session_date,
+                   COALESCE(SUM(CASE WHEN status = 'done' THEN minutes ELSE 0 END), 0)::int AS done_minutes,
+                   BOOL_OR(status = 'done') AS has_done,
+                   BOOL_OR(status = 'slip') AS has_slip
+            FROM habit_session
+            GROUP BY habit_id, session_date
+            ORDER BY habit_id ASC, session_date ASC
             """)
-            .query(HabitDateRow.class)
+            .query(HabitDailyAggregateRow.class)
             .list();
 
-        Map<Long, List<LocalDate>> datesByHabit = new HashMap<>();
-        for (HabitDateRow d : allDates) {
-            datesByHabit.computeIfAbsent(d.habitId(), k -> new ArrayList<>()).add(d.sessionDate());
+        Map<Long, List<HabitDailyAggregateRow>> byHabit = new HashMap<>();
+        for (HabitDailyAggregateRow d : dailyRows) {
+            byHabit.computeIfAbsent(d.habitId(), k -> new ArrayList<>()).add(d);
         }
 
         LocalDate today = today();
         LocalDate weekStart = today.minusDays(6);
 
-        Set<Long> habitsWithSessions = new HashSet<>(
-            jdbc.sql("SELECT DISTINCT habit_id FROM habit_session")
-                .query(Long.class)
-                .list()
-        );
-
         return rows.stream()
             .map(r -> {
-                List<LocalDate> dlist = datesByHabit.getOrDefault(r.id(), List.of()).stream()
-                    .filter(d -> !d.isAfter(today))
-                    .toList();
-                boolean hasSessions = habitsWithSessions.contains(r.id());
-                int liveStreak = hasSessions ? computeTrueStreak(r.id(), today) : r.streak();
-                int liveWeekly = hasSessions ? computeWeeklyActual(r.id(), r.trackingType(), weekStart, today) : r.weeklyActualMins();
-                int longest = Math.max(liveStreak, computeLongestStreak(dlist));
-                boolean loggedToday = dlist.contains(today);
+                List<HabitDailyAggregateRow> habitDays = byHabit.get(r.id());
+                boolean hasSessions = habitDays != null && !habitDays.isEmpty();
+
+                List<LocalDate> cleanDatesUpToToday = new ArrayList<>();
+                boolean slippedToday = false;
+                int weeklyDoneMinutes = 0;
+                int weeklyCleanDays = 0;
+
+                if (hasSessions) {
+                    for (HabitDailyAggregateRow day : habitDays) {
+                        LocalDate date = day.sessionDate();
+                        if (date.equals(today) && day.hasSlip()) {
+                            slippedToday = true;
+                        }
+                        if (!date.isAfter(today)) {
+                            boolean cleanDone = day.hasDone() && !day.hasSlip();
+                            if (cleanDone) {
+                                cleanDatesUpToToday.add(date);
+                                if (!date.isBefore(weekStart)) {
+                                    weeklyCleanDays++;
+                                }
+                            }
+                            if (!date.isBefore(weekStart)) {
+                                weeklyDoneMinutes += day.doneMinutes();
+                            }
+                        }
+                    }
+                }
+
+                int liveStreak = hasSessions
+                    ? computeStreakFromDates(cleanDatesUpToToday, slippedToday, today)
+                    : r.streak();
+                boolean isDayBased = "check".equals(r.trackingType()) || "quit".equals(r.trackingType());
+                int liveWeekly = hasSessions
+                    ? (isDayBased ? weeklyCleanDays : weeklyDoneMinutes)
+                    : r.weeklyActualMins();
+                int longest = Math.max(liveStreak, computeLongestStreak(cleanDatesUpToToday));
+                boolean loggedToday = !slippedToday && cleanDatesUpToToday.contains(today);
+
                 HabitRow fresh = new HabitRow(
                     r.id(), r.slug(), r.name(), r.category(), r.trackingType(), r.unitLabel(),
                     r.isPrivate(), liveStreak, r.weeklyTargetMins(), liveWeekly,
@@ -597,6 +630,19 @@ public class HabitController {
                 return toResponse(fresh, longest, loggedToday, includePrivateJournal);
             })
             .toList();
+    }
+
+    private static int computeStreakFromDates(List<LocalDate> cleanDatesUpToToday, boolean slippedToday, LocalDate today) {
+        if (slippedToday || cleanDatesUpToToday.isEmpty()) return 0;
+        Set<LocalDate> set = new HashSet<>(cleanDatesUpToToday);
+        LocalDate cursor = set.contains(today) ? today : (set.contains(today.minusDays(1)) ? today.minusDays(1) : null);
+        if (cursor == null) return 0;
+        int streak = 0;
+        while (set.contains(cursor)) {
+            streak++;
+            cursor = cursor.minusDays(1);
+        }
+        return streak;
     }
 
     private HabitResponse toResponse(HabitRow r, boolean includePrivateJournal) {
