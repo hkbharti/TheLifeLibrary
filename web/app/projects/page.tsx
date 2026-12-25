@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { ownerSession } from '../../lib/owner';
 import { getProjectsForViewer } from '../../lib/projects';
 import ProjectsWorkspace from '../../components/projects-workspace';
@@ -12,6 +13,7 @@ export default async function ProjectsPage() {
   } catch {
     isOwner = false;
   }
+  if (!isOwner) redirect('/');
 
   const { projects, fromDatabase } = await getProjectsForViewer(isOwner);
   return <ProjectsWorkspace initialProjects={projects} fromDatabase={fromDatabase} />;

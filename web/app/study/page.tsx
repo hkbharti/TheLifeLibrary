@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { Lock } from 'lucide-react';
+import { redirect } from 'next/navigation';
 import { ownerSession } from '../../lib/owner';
 import { getOwnerStudyNotes } from '../../lib/journal-study';
 import StudyWorkspace from '../../components/study-workspace';
@@ -14,38 +13,7 @@ export default async function StudyPage() {
   } catch {
     isOwner = false;
   }
-
-  if (!isOwner) {
-    return (
-      <section className="animate-view mx-auto max-w-md py-12">
-        <div className="rounded-2xl border border-hairline bg-surface p-6 text-center space-y-4">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-brand/35 bg-brand/15 text-brand">
-            <Lock className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="font-display text-lg font-bold text-ink">Owner Study Hub</h1>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Topic-wise study sheets, interview Q&amp;As, and quick reference notes are private to Owner Mode.
-            </p>
-          </div>
-          <div className="flex items-center justify-center gap-2 pt-1">
-            <Link
-              href="/login"
-              className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brandInk hover:bg-brandHover hover:text-white"
-            >
-              Owner Login
-            </Link>
-            <Link
-              href="/"
-              className="rounded-xl border border-hairline bg-obsidian px-4 py-2 text-xs font-medium text-muted hover:text-ink"
-            >
-              Back to Overview
-            </Link>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  if (!isOwner) redirect('/');
 
   const { items, unavailable } = await getOwnerStudyNotes();
   return <StudyWorkspace initialNotes={items} apiUnavailable={unavailable} />;

@@ -77,8 +77,8 @@ for i in $(seq 1 30); do
   sleep 2
 done
 
-echo "==> Checking Next.js SSR pages & first-party proxy routes..."
-for path in "/" "/projects" "/books" "/habits" "/login" "/search?q=java" "/resume" "/sitemap.xml" "/manifest.webmanifest"; do
+echo "==> Checking public Next.js SSR pages & PWA manifest..."
+for path in "/" "/projects/cpu-scheduling-visualizer" "/login" "/search?q=java" "/resume" "/sitemap.xml" "/manifest.webmanifest"; do
   STATUS="$(curl -fsS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 2 --retry-all-errors "${WEB_BASE}${path}")"
   if [[ "${STATUS}" != "200" ]]; then
     echo "ERROR: Expected 200 for ${WEB_BASE}${path}, got ${STATUS}" >&2
@@ -86,6 +86,16 @@ for path in "/" "/projects" "/books" "/habits" "/login" "/search?q=java" "/resum
     exit 1
   fi
   echo "    ${path} -> ${STATUS}"
+done
+
+echo "==> Checking Owner workspace tabs redirect cleanly when logged out..."
+for owner_tab in "/projects" "/books" "/habits" "/vault" "/study" "/journal" "/review"; do
+  STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${WEB_BASE}${owner_tab}")"
+  if [[ "${STATUS}" != "307" && "${STATUS}" != "302" ]]; then
+    echo "ERROR: Expected 307/302 redirect on logged-out ${WEB_BASE}${owner_tab}, got ${STATUS}" >&2
+    exit 1
+  fi
+  echo "    ${owner_tab} (logged out) -> ${STATUS} redirect"
 done
 
 HEALTH_PROXY="$(curl -fsS "${WEB_BASE}/api/health")"

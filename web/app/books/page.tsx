@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { ownerSession } from '../../lib/owner';
 import { getBooksForViewer, getHabitsForViewer } from '../../lib/library';
 import { LibraryHydrator } from '../../components/library-hydrator';
@@ -13,6 +14,7 @@ export default async function BooksPage() {
   } catch {
     isOwner = false;
   }
+  if (!isOwner) redirect('/');
 
   const [booksResult, habitsResult] = await Promise.all([
     getBooksForViewer(isOwner),
