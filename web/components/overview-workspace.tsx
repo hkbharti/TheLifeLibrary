@@ -1396,107 +1396,167 @@ export default function OverviewWorkspace({
           <div>
             <h2 className="font-display text-lg font-bold text-ink">Featured Engineering Projects &amp; Live Simulators</h2>
             <p className="text-xs text-muted">
-              Explore full-stack system architecture or test real-time OS scheduling algorithms directly in the browser
+              Curated Java, Spring Boot, SQL, DevOps &amp; Python ML projects aligned with core CV skills
             </p>
           </div>
-          <Link
-            href="/projects"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3.5 py-2 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
-          >
-            {isOwner ? 'Manage Projects →' : 'Browse Full Project Catalog →'}
-          </Link>
+          {isOwner ? (
+            <Link
+              href="/projects"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3.5 py-2 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+            >
+              Manage Projects →
+            </Link>
+          ) : (
+            <a
+              href="https://github.com/hkbharti"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3.5 py-2 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+            >
+              View GitHub Profile ↗
+            </a>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
           {/* Project 1: Flagship Architecture (5 cols) */}
-          <div className="space-y-4 rounded-2xl border border-brand/40 bg-surface p-5 sm:p-6 lg:col-span-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="rounded-md border border-brand/30 bg-brand/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-brand">
-                FLAGSHIP FULL-STACK SYSTEM
-              </span>
-              <span className="text-[11px] font-medium text-mastery tabular-nums">Live on Render • PG16 + OIDC</span>
-            </div>
-
-            <div>
-              <h3 className="font-display text-lg font-bold text-ink">
-                TheLifeLibrary — Full-Stack Portfolio, Knowledge Vault &amp; Life OS
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-muted">
-                Production portfolio &amp; personal operating system built with a{' '}
-                <strong className="text-ink">Java 21 / Spring Boot 4</strong> backend,{' '}
-                <strong className="text-ink">Next.js 16</strong> App Router,{' '}
-                <strong className="text-ink">PostgreSQL 16 + Flyway</strong>, and{' '}
-                <strong className="text-ink">Auth0 / OIDC</strong> first-party RBAC. Includes a Markdown Knowledge
-                Vault (tags, <code className="font-mono text-ink">[[backlinks]]</code>, revision restore), Reading Journal,
-                Flexible Habit Tracker (check-ins, quit streaks, 52-week heatmap), ranked full-text search, and automated{' '}
-                <strong className="text-ink">Docker → GHCR → Render</strong> CI/CD.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-ink">Java 21</span>
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-ink">
-                Spring Boot 4
-              </span>
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-ink">
-                Next.js 16
-              </span>
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-mastery">
-                PostgreSQL 16
-              </span>
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-brand">
-                Auth0 / OIDC
-              </span>
-              <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-progress">
-                Docker • GHCR • Render
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setArchModal('topology')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white"
-              >
-                <Cpu className="h-3.5 w-3.5" />
-                System Architecture
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowInlineAscii((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-xs text-ink transition hover:border-brand/50"
-              >
-                <SquareTerminal className="h-3.5 w-3.5 text-mastery" />
-                ASCII Blueprint
-              </button>
-
-              <Link
-                href="/projects/personal-knowledge-hub"
-                className="inline-flex items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-xs font-medium text-muted transition hover:border-brand/50 hover:text-brand"
-              >
-                Deep Dive
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            {showInlineAscii && (
-              <div className="animate-view rounded-xl border border-hairline bg-obsidian p-3.5">
-                <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-wider text-brand">
-                  <span>Inline ASCII Topology</span>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(ASCII_BLUEPRINT_COMPACT, 'ASCII Topology copied')}
-                    className="text-muted hover:text-ink"
-                  >
-                    Copy
-                  </button>
-                </div>
-                <pre className="overflow-x-auto font-mono text-[10.5px] leading-snug text-ink">
-                  {ASCII_BLUEPRINT_COMPACT}
-                </pre>
+          <div className="flex h-full flex-col justify-between space-y-4 rounded-2xl border border-brand/40 bg-surface p-5 sm:p-6 lg:col-span-5">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="rounded-md border border-brand/30 bg-brand/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-brand">
+                  FLAGSHIP BACKEND SYSTEM
+                </span>
+                <span className="text-[11px] font-medium text-mastery tabular-nums">Live on Render • PG16 + OIDC</span>
               </div>
-            )}
+
+              <div>
+                <h3 className="font-display text-lg font-bold text-ink">
+                  TheLifeLibrary — Java / Spring Boot Portfolio &amp; Knowledge OS
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-muted">
+                  Production backend system built with <strong className="text-ink">Java 21 &amp; Spring Boot 4</strong>{' '}
+                  REST APIs, <strong className="text-ink">PostgreSQL 16 + Flyway</strong> (16 versioned migrations), and{' '}
+                  <strong className="text-ink">Auth0 / OIDC</strong> RBAC — deployed via automated{' '}
+                  <strong className="text-ink">Docker → GHCR → Render</strong> CI/CD pipelines.
+                </p>
+              </div>
+
+              {/* CV-Aligned Engineering Highlights (balances height cleanly with CPU Visualizer) */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-hairline bg-obsidian p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">Backend &amp; API</div>
+                  <div className="mt-0.5 text-xs font-bold text-ink">Java 21 • Spring Boot 4</div>
+                  <div className="mt-0.5 text-[10.5px] text-muted">REST APIs, JUnit &amp; EmbeddedPostgres</div>
+                </div>
+                <div className="rounded-xl border border-hairline bg-obsidian p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">SQL &amp; Search</div>
+                  <div className="mt-0.5 text-xs font-bold text-mastery">PostgreSQL 16 + GIN</div>
+                  <div className="mt-0.5 text-[10.5px] text-muted">Flyway V1–V16, ts_rank &amp; row locking</div>
+                </div>
+                <div className="rounded-xl border border-hairline bg-obsidian p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">DevOps &amp; CI/CD</div>
+                  <div className="mt-0.5 text-xs font-bold text-progress">Docker • Jenkins • GHCR</div>
+                  <div className="mt-0.5 text-[10.5px] text-muted">3-container smoke tests &amp; auto-deploy</div>
+                </div>
+                <div className="rounded-xl border border-hairline bg-obsidian p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">Security &amp; RBAC</div>
+                  <div className="mt-0.5 text-xs font-bold text-brand">Auth0 / OIDC Proxy</div>
+                  <div className="mt-0.5 text-[10.5px] text-muted">HttpOnly sessions &amp; strict SQL isolation</div>
+                </div>
+              </div>
+
+              <ul className="space-y-1.5 rounded-xl border border-hairline bg-obsidian/70 p-3.5 text-[11.5px] text-muted">
+                <li className="flex items-start gap-2">
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-mastery" />
+                  <span>
+                    <strong className="text-ink">Transactional Integrity:</strong> Row-level locking on reading sessions,
+                    optimistic locking on vault revisions, and flat 2-query habit metrics.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                  <span>
+                    <strong className="text-ink">Indexed Full-Text Search:</strong> PostgreSQL{' '}
+                    <code className="font-mono text-[10.5px] text-ink">GIN to_tsvector</code> + Gzip compression across
+                    vault notes, projects, study guides &amp; journals.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-progress" />
+                  <span>
+                    <strong className="text-ink">Verified Releases:</strong> Automated JUnit integration suite +
+                    container smoke tests before publishing immutable GHCR images.
+                  </span>
+                </li>
+              </ul>
+
+              <div className="flex flex-wrap gap-1.5">
+                <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-ink">Java 21</span>
+                <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-ink">
+                  Spring Boot 4
+                </span>
+                <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-ink">
+                  JUnit 5
+                </span>
+                <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-mastery">
+                  PostgreSQL 16 / SQL
+                </span>
+                <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-brand">
+                  REST API &amp; OIDC
+                </span>
+                <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10.5px] text-progress">
+                  Docker • Jenkins • CI/CD
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-hairline pt-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setArchModal('topology')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-brandInk transition hover:bg-brandHover hover:text-white"
+                >
+                  <Cpu className="h-3.5 w-3.5" />
+                  System Architecture
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowInlineAscii((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-xs text-ink transition hover:border-brand/50"
+                >
+                  <SquareTerminal className="h-3.5 w-3.5 text-mastery" />
+                  ASCII Blueprint
+                </button>
+
+                <Link
+                  href="/projects/personal-knowledge-hub"
+                  className="inline-flex items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-xs font-medium text-muted transition hover:border-brand/50 hover:text-brand"
+                >
+                  Deep Dive
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              {showInlineAscii && (
+                <div className="animate-view rounded-xl border border-hairline bg-obsidian p-3.5">
+                  <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-wider text-brand">
+                    <span>Inline ASCII Topology</span>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(ASCII_BLUEPRINT_COMPACT, 'ASCII Topology copied')}
+                      className="text-muted hover:text-ink"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <pre className="overflow-x-auto font-mono text-[10.5px] leading-snug text-ink">
+                    {ASCII_BLUEPRINT_COMPACT}
+                  </pre>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Project 2: CPU Scheduling Algorithms Visualizer (7 cols) */}
