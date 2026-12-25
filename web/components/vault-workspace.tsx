@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Copy,
+  Download,
   Eye,
   EyeOff,
   GitCompare,
@@ -563,14 +564,25 @@ export default function VaultWorkspace({
               Showing <span className="font-semibold text-ink">{filtered.length}</span> patterns
             </div>
             {isOwner && !isSampleMode && (
-              <button
-                type="button"
-                onClick={openCreateNote}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brandInk shadow-sm transition hover:bg-brandHover hover:text-white"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                New Note
-              </button>
+              <>
+                <a
+                  href="/api/owner/export/workspace"
+                  download
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand/50 hover:text-brand"
+                  title="Download portable Workspace ZIP (Markdown notes + CSV reading & habit sessions)"
+                >
+                  <Download className="h-3.5 w-3.5 text-brand" />
+                  Export Workspace (.zip)
+                </a>
+                <button
+                  type="button"
+                  onClick={openCreateNote}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brandInk shadow-sm transition hover:bg-brandHover hover:text-white"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New Note
+                </button>
+              </>
             )}
           </div>
         </div>

@@ -1,12 +1,17 @@
 package dev.hrishikesh.hub;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -157,6 +162,54 @@ class JournalAndStudyTest {
             assertTrue(reviewRes.body().contains("\"vault\":{"));
             assertTrue(reviewRes.body().contains("\"publishedInWindowCount\":"));
             assertTrue(reviewRes.body().contains("\"studyAndJournal\":{"));
+
+            // 7. Portable Workspace ZIP export (Markdown notes + CSV reading/habit sessions)
+            assertEquals(401, request(client, "GET", root + "/api/owner/export/workspace", null, null).statusCode());
+            assertEquals(403, request(client, "GET", root + "/api/owner/export/workspace", "visitor-sub", null).statusCode());
+
+            // Ensure at least one Vault note exists in the export
+            String vaultNoteJson = """
+                {
+                  "slug": "export-verification-note",
+                  "title": "Export Verification Note",
+                  "topic": "System Design",
+                  "body": "Portable Markdown note body for ZIP verification.",
+                  "tags": ["export", "markdown"],
+                  "published": true
+                }
+                """;
+            assertEquals(201, request(client, "POST", root + "/api/owner/notes", "owner-sub", vaultNoteJson).statusCode());
+
+            var zipReq = HttpRequest.newBuilder(URI.create(root + "/api/owner/export/workspace"))
+                .header("Authorization", "Bearer owner-sub")
+                .GET()
+                .build();
+            var zipRes = client.send(zipReq, HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, zipRes.statusCode());
+            assertTrue(zipRes.headers().firstValue("Content-Type").orElse("").contains("application/zip"));
+            String zipDisp = zipRes.headers().firstValue("Content-Disposition").orElse("");
+            assertTrue(zipDisp.contains("thelifelibrary-workspace-") && zipDisp.contains(".zip"), "Got: " + zipDisp);
+
+            Map<String, String> entries = new HashMap<>();
+            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipRes.body()), StandardCharsets.UTF_8)) {
+                ZipEntry entry;
+                while ((entry = zis.getNextEntry()) != null) {
+                    entries.put(entry.getName(), new String(zis.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+            assertTrue(entries.containsKey("README.txt"));
+            assertTrue(entries.containsKey("projects.md"));
+            assertTrue(entries.containsKey("vault/export-verification-note.md"));
+            assertTrue(entries.get("vault/export-verification-note.md").contains("slug: export-verification-note"));
+            assertTrue(entries.containsKey("csv/books.csv"));
+            assertTrue(entries.get("csv/books.csv").contains("Designing Data-Intensive Applications"));
+            assertTrue(entries.containsKey("csv/reading-sessions.csv"));
+            assertTrue(entries.get("csv/reading-sessions.csv").startsWith("session_id,book_slug,book_title,session_date,pages_read,minutes,note"));
+            assertTrue(entries.containsKey("csv/habits.csv"));
+            assertTrue(entries.containsKey("csv/habit-sessions.csv"));
+            assertTrue(entries.get("csv/habit-sessions.csv").startsWith("session_id,habit_slug,habit_name,category,tracking_type,session_date,amount,unit_label,status,mood,note"));
+            assertTrue(entries.keySet().stream().anyMatch(k -> k.startsWith("study/") && k.endsWith(".md")));
+            assertTrue(entries.keySet().stream().anyMatch(k -> k.startsWith("journal/") && k.endsWith(".md")));
         }
     }
 

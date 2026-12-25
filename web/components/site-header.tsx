@@ -293,15 +293,26 @@ export default function SiteHeader() {
                 {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
               </button>
               {isOwner && (
-                <a
-                  href="/api/owner/export"
-                  download
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3 py-2 text-xs font-semibold text-brand"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export Full Backup (JSON)
-                </a>
+                <>
+                  <a
+                    href="/api/owner/export/workspace"
+                    download
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3 py-2 text-xs font-semibold text-brand"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Workspace .zip
+                  </a>
+                  <a
+                    href="/api/owner/export"
+                    download
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-surface px-3 py-2 text-xs font-medium text-ink"
+                  >
+                    <Download className="h-3.5 w-3.5 text-brand" />
+                    Backup JSON
+                  </a>
+                </>
               )}
               {isOwner && apiUrl && csrf && (
                 <form method="post" action="/logout" className="col-span-2">

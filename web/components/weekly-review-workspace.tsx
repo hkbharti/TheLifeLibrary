@@ -107,6 +107,15 @@ export default function WeeklyReviewWorkspace({
               ))}
             </div>
             <a
+              href="/api/owner/export/workspace"
+              download
+              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+              title="Download portable Markdown notes + CSV reading and habit sessions (.zip)"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Workspace .zip
+            </a>
+            <a
               href="/api/owner/export"
               download
               className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand/50 hover:text-brand"
