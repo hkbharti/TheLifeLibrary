@@ -171,7 +171,15 @@ export default function OverviewWorkspace({
     }));
   }, [dsaEntries]);
 
-  const ddiaBook = books.find((b) => b.id === 'ddia') ?? books[0] ?? null;
+  const activeReadingBooks = useMemo(
+    () =>
+      books
+        .filter((b) => b.status !== 'Completed' && b.currentPage < b.totalPages)
+        .sort((a, b) => (a.status === 'Reading' ? 0 : 1) - (b.status === 'Reading' ? 0 : 1))
+        .slice(0, 4),
+    [books]
+  );
+  const ddiaBook = activeReadingBooks.find((b) => b.id === 'ddia') ?? activeReadingBooks[0] ?? books[0] ?? null;
   const ddiaPct =
     ddiaBook && ddiaBook.totalPages > 0
       ? Math.min(100, Math.round((ddiaBook.currentPage / ddiaBook.totalPages) * 100))
@@ -1085,36 +1093,49 @@ export default function OverviewWorkspace({
                   </span>
                   <div>
                     <h3 className="font-display text-sm font-bold text-ink">Digital Bookshelf</h3>
-                    <p className="text-[10.5px] text-muted">{books.length} Core Technical Books</p>
+                    <p className="text-[10.5px] text-muted">
+                      {activeReadingBooks.length} Currently Reading • {books.length} Total
+                    </p>
                   </div>
                 </div>
                 <span className="rounded border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10px] font-semibold text-progress">
-                  5.0 ★ Avg
+                  Active Queue
                 </span>
               </div>
 
               <div className="space-y-2.5">
-                {books.map((book) => {
-                  const pct = Math.min(100, Math.round((book.currentPage / book.totalPages) * 100));
-                  const barColor = pct === 100 ? '#10B981' : book.accentColor;
-                  return (
-                    <div key={book.id} className="rounded-xl border border-hairline bg-obsidian p-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-ink">{book.title}</span>
-                        <span className="shrink-0 text-[10px] font-semibold tabular-nums" style={{ color: barColor }}>
-                          {pct}%
-                        </span>
-                      </div>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
-                          <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: barColor }} />
+                {activeReadingBooks.length === 0 ? (
+                  <div className="rounded-xl border border-hairline bg-obsidian p-3 text-xs text-muted">
+                    All books in your library are completed. Open the Bookshelf to queue your next read.
+                  </div>
+                ) : (
+                  activeReadingBooks.map((book) => {
+                    const pct = Math.min(100, Math.round((book.currentPage / book.totalPages) * 100));
+                    const barColor = pct === 100 ? '#10B981' : book.accentColor;
+                    return (
+                      <button
+                        key={book.id}
+                        type="button"
+                        onClick={() => setActiveBookId(book.id)}
+                        className="w-full rounded-xl border border-hairline bg-obsidian p-2.5 text-left transition hover:border-brand/50"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-ink">{book.title}</span>
+                          <span className="shrink-0 text-[10px] font-semibold tabular-nums" style={{ color: barColor }}>
+                            {pct}%
+                          </span>
                         </div>
-                        <span className="text-[10px] leading-none text-progress">{'★'.repeat(book.rating)}</span>
-                      </div>
-                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted">{book.publicTakeaway}</p>
-                    </div>
-                  );
-                })}
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
+                            <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: barColor }} />
+                          </div>
+                          <span className="text-[10px] leading-none text-progress">{'★'.repeat(book.rating)}</span>
+                        </div>
+                        <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted">{book.publicTakeaway}</p>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </div>
 

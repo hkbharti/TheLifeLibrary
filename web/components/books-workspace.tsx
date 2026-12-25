@@ -10,6 +10,28 @@ import { ModalDialog } from './modals/modal-dialog';
 
 const BOOK_ACCENT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6'];
 
+type BookSectionFilter = 'All' | 'Self-Help' | 'Programming' | 'Fiction' | 'Non-Fiction';
+
+function matchesBookSection(book: BookItem, section: BookSectionFilter): boolean {
+  if (section === 'All') return true;
+  const cat = (book.category ?? '').toLowerCase();
+  const isFiction = /\bfiction\b/.test(cat) && !/non[\s-]?fiction/.test(cat);
+  const isProgramming =
+    /programming|distributed|java|systems|os|ai|nlp|engineering|software|computer|database|algorithm|devops|code|tech/.test(
+      cat
+    );
+  const isSelfHelp =
+    /self[\s-]?help|productivity|personal development|habits|psychology|philosophy|decision|mindset|wealth|entrepreneurship/.test(
+      cat
+    );
+
+  if (section === 'Fiction') return isFiction;
+  if (section === 'Programming') return isProgramming;
+  if (section === 'Self-Help') return isSelfHelp;
+  // Non-Fiction includes explicit Non-Fiction books as well as all non-fiction domains
+  return !isFiction;
+}
+
 export default function BooksWorkspace({
   initialBooks,
   initialBooksUnavailable = false,
@@ -31,6 +53,7 @@ export default function BooksWorkspace({
   const books = libraryHydrated ? ctxBooks : (initialBooks ?? ctxBooks);
   const booksUnavailable = libraryHydrated ? ctxBooksUnavailable : initialBooksUnavailable;
   const [filter, setFilter] = useState<'All' | 'Reading' | 'Completed' | 'Queued'>('All');
+  const [sectionFilter, setSectionFilter] = useState<BookSectionFilter>('All');
   const [editingBook, setEditingBook] = useState<BookItem | null>(null);
   const [form, setForm] = useState<NewBookInput>({
     title: '',
@@ -101,7 +124,17 @@ export default function BooksWorkspace({
     if (ok) setEditingBook(null);
   }
 
-  const filtered = books.filter((b) => filter === 'All' || b.status === filter);
+  const filtered = books.filter(
+    (b) => (filter === 'All' || b.status === filter) && matchesBookSection(b, sectionFilter)
+  );
+
+  const sectionCounts: Record<BookSectionFilter, number> = {
+    All: books.length,
+    'Self-Help': books.filter((b) => matchesBookSection(b, 'Self-Help')).length,
+    Programming: books.filter((b) => matchesBookSection(b, 'Programming')).length,
+    Fiction: books.filter((b) => matchesBookSection(b, 'Fiction')).length,
+    'Non-Fiction': books.filter((b) => matchesBookSection(b, 'Non-Fiction')).length,
+  };
 
   return (
     <section className="animate-view space-y-5">
@@ -162,6 +195,46 @@ export default function BooksWorkspace({
         </div>
       </div>
 
+      {/* Section / Genre Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-hairline bg-surface px-4 py-3">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Book Sections</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              ['All', 'All Sections'],
+              ['Self-Help', 'Self-Help'],
+              ['Programming', 'Programming'],
+              ['Fiction', 'Fiction'],
+              ['Non-Fiction', 'Non-Fiction'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSectionFilter(key)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                sectionFilter === key
+                  ? 'border-brand bg-brand/15 font-semibold text-brand'
+                  : 'border-hairline bg-obsidian text-muted hover:border-brand/40 hover:text-ink'
+              }`}
+            >
+              <span>{label}</span>
+              <span className="rounded-full bg-surface px-1.5 py-0.2 text-[10px] tabular-nums text-muted">
+                {sectionCounts[key]}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-hairline bg-surface p-8 text-center">
+          <p className="text-sm font-medium text-ink">No books in this section yet.</p>
+          <p className="mt-1 text-xs text-muted">
+            Switch filters above{isOwner ? ' or click "+ Add Book / Takeaway" to add one.' : '.'}
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {filtered.map((book) => {
           const pct = Math.min(100, Math.round((book.currentPage / book.totalPages) * 100));
@@ -352,6 +425,7 @@ export default function BooksWorkspace({
           );
         })}
       </div>
+      )}
 
       {/* EDIT BOOK MODAL (PORTALED TO VIEWPORT BODY) */}
       {isOwner && typeof document !== 'undefined' &&

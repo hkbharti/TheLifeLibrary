@@ -264,8 +264,12 @@ public class BookController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         ChapterRow ch = jdbc.sql("""
-            INSERT INTO book_chapter (book_id, title, summary, linked_note_slug, linked_project_slug)
-            VALUES (:bookId, :title, :summary, :linkedNoteSlug, :linkedProjectSlug)
+            INSERT INTO book_chapter (book_id, chapter_order, title, summary, linked_note_slug, linked_project_slug)
+            VALUES (
+                :bookId,
+                COALESCE((SELECT MAX(chapter_order) FROM book_chapter WHERE book_id = :bookId), 0) + 1,
+                :title, :summary, :linkedNoteSlug, :linkedProjectSlug
+            )
             RETURNING id, book_id, title, summary, linked_note_slug, linked_project_slug
             """)
             .param("bookId", exists)
@@ -472,7 +476,7 @@ public class BookController {
             """).query(BookRow.class).list();
 
         List<ChapterRow> allChapters = jdbc.sql(
-            "SELECT id, book_id, title, summary, linked_note_slug, linked_project_slug FROM book_chapter ORDER BY id ASC"
+            "SELECT id, book_id, title, summary, linked_note_slug, linked_project_slug FROM book_chapter ORDER BY chapter_order ASC, id ASC"
         ).query(ChapterRow.class).list();
 
         List<SessionRow> allSessions = includePrivate
@@ -496,7 +500,7 @@ public class BookController {
     private List<BookChapterDto> loadChapters(long bookId) {
         return jdbc.sql("""
             SELECT id, book_id, title, summary, linked_note_slug, linked_project_slug
-            FROM book_chapter WHERE book_id = :bookId ORDER BY id ASC
+            FROM book_chapter WHERE book_id = :bookId ORDER BY chapter_order ASC, id ASC
             """)
             .param("bookId", bookId)
             .query(ChapterRow.class)

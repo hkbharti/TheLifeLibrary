@@ -58,23 +58,39 @@ class BooksAndHabitsTest {
             assertEquals(200, pubBooks.statusCode());
             assertTrue(pubBooks.body().contains("Designing Data-Intensive Applications"));
             assertFalse(pubBooks.body().contains("LSM-Trees vs B-Trees"));
-            // V22 completed self-help books & structured overview sections are seeded and returned
+            // V22 & V23 completed self-help books & structured overview sections are seeded and returned
             assertTrue(pubBooks.body().contains("Eat That Frog!"));
             assertTrue(pubBooks.body().contains("The Miracle Morning"));
             assertTrue(pubBooks.body().contains("The Millionaire Fastlane"));
             assertTrue(pubBooks.body().contains("Atomic Habits"));
+            assertTrue(pubBooks.body().contains("Surrounded by Idiots"));
+            assertTrue(pubBooks.body().contains("The Courage to Be Disliked"));
+            assertTrue(pubBooks.body().contains("Power of Ignored Skills"));
             assertTrue(pubBooks.body().contains("importantQuotes"));
             assertTrue(pubBooks.body().contains("lifeImplementation"));
             assertTrue(pubBooks.body().contains("keyVocabulary"));
             assertTrue(pubBooks.body().contains("Life S.A.V.E.R.S."));
             assertTrue(pubBooks.body().contains("C.E.N.T.S. Commandments"));
             assertTrue(pubBooks.body().contains("Plateau of Latent Potential"));
+            assertTrue(pubBooks.body().contains("DISA / DISC Four-Color Model"));
+            assertTrue(pubBooks.body().contains("Separation of Tasks"));
+            assertTrue(pubBooks.body().contains("Second-Order Thinking"));
 
             var ownerBooks = request(client, "GET", root + "/api/owner/books", "owner-sub", null);
             assertEquals(200, ownerBooks.statusCode());
             assertTrue(ownerBooks.body().contains("LSM-Trees vs B-Trees"));
             assertTrue(ownerBooks.body().contains("Ch. 21 — Single Handle Every Task"));
             assertTrue(ownerBooks.body().contains("Ch. 20 — The Downside of Creating Good Habits"));
+            // Verify strict sequential chapter ordering (Ch. 1 -> Ch. 2 -> ... -> Ch. N)
+            int ch1Idx = ownerBooks.body().indexOf("Ch. 1 — Set the Table");
+            int ch2Idx = ownerBooks.body().indexOf("Ch. 2 — Plan Every Day in Advance");
+            int ch21Idx = ownerBooks.body().indexOf("Ch. 21 — Single Handle Every Task");
+            assertTrue(ch1Idx > 0 && ch2Idx > ch1Idx && ch21Idx > ch2Idx,
+                "Expected Eat That Frog chapters in strict sequential order");
+            int night1Idx = ownerBooks.body().indexOf("Night 1 — Deny Trauma");
+            int night5Idx = ownerBooks.body().indexOf("Night 5 — To Live in Earnest");
+            assertTrue(night1Idx > 0 && night5Idx > night1Idx,
+                "Expected The Courage to Be Disliked chapters in strict sequential order");
 
             // 2. Visitor cannot create books or habits
             String newBookJson = """
