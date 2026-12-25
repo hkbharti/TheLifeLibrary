@@ -33,6 +33,9 @@ import {
 import {
   ASCII_BLUEPRINT_COMPACT,
   buildSemanticMatches,
+  type BookItem,
+  type HabitTrack,
+  type HeatmapDay,
 } from '../lib/hub-data';
 import {
   certifications,
@@ -81,18 +84,25 @@ export default function OverviewWorkspace({
   isSampleMode,
   liveProjects = [],
   initialGitHub = UNAVAILABLE_GITHUB,
+  initialBooks,
+  initialHabits,
+  initialHeatmap,
 }: {
   liveNotes: Note[] | null;
   isSampleMode: boolean;
   liveProjects?: ProjectItem[];
   initialGitHub?: GitHubSnapshot;
+  initialBooks?: BookItem[];
+  initialHabits?: HabitTrack[];
+  initialHeatmap?: HeatmapDay[];
 }) {
   const {
     isOwner,
     dsaEntries,
-    books,
-    habits,
-    heatmapData,
+    books: ctxBooks,
+    habits: ctxHabits,
+    heatmapData: ctxHeatmapData,
+    libraryHydrated,
     setBriefOpen,
     setArchModal,
     setResumeOpen,
@@ -102,6 +112,10 @@ export default function OverviewWorkspace({
     showToast,
     navigateToTarget,
   } = useHub();
+
+  const books = libraryHydrated ? ctxBooks : (initialBooks ?? ctxBooks);
+  const habits = libraryHydrated ? ctxHabits : (initialHabits ?? ctxHabits);
+  const heatmapData = libraryHydrated ? ctxHeatmapData : (initialHeatmap ?? ctxHeatmapData);
 
   const [inlineQuery, setInlineQuery] = useState('');
   const [github, setGithub] = useState<GitHubSnapshot>(initialGitHub);
@@ -157,9 +171,12 @@ export default function OverviewWorkspace({
     }));
   }, [dsaEntries]);
 
-  const ddiaBook = books.find((b) => b.id === 'ddia') ?? books[0];
-  const ddiaPct = Math.min(100, Math.round((ddiaBook.currentPage / ddiaBook.totalPages) * 100));
-  const maxStreak = Math.max(...habits.map((h) => h.streak));
+  const ddiaBook = books.find((b) => b.id === 'ddia') ?? books[0] ?? null;
+  const ddiaPct =
+    ddiaBook && ddiaBook.totalPages > 0
+      ? Math.min(100, Math.round((ddiaBook.currentPage / ddiaBook.totalPages) * 100))
+      : 0;
+  const maxStreak = habits.length > 0 ? Math.max(...habits.map((h) => h.streak)) : 0;
   const totalDeepHours = useMemo(() => {
     const mins = heatmapData.reduce((acc, d) => acc + d.dsa + d.reading + d.hobbies, 0);
     return Math.round(mins / 60);

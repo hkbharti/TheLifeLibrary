@@ -37,6 +37,9 @@ export default async function Home() {
         isSampleMode={sampleMode}
         liveProjects={projects}
         initialGitHub={github}
+        initialBooks={library.books}
+        initialHabits={library.habits}
+        initialHeatmap={library.heatmap}
       />
     </>
   );
