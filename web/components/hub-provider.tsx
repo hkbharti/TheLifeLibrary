@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BookItem,
@@ -60,6 +60,15 @@ type HubContextValue = {
 
   books: BookItem[];
   booksUnavailable: boolean;
+  libraryHydrated: boolean;
+  hydrateLibrary: (data: {
+    books?: BookItem[];
+    habits?: HabitTrack[];
+    heatmap?: HeatmapDay[];
+    booksUnavailable?: boolean;
+    habitsUnavailable?: boolean;
+  }) => void;
+  ensureLibraryLoaded: () => Promise<{ books: BookItem[]; habits: HabitTrack[] }>;
   createBook: (input: NewBookInput) => Promise<boolean>;
   updateBook: (book: BookItem, input: NewBookInput) => Promise<boolean>;
   deleteBook: (book: BookItem) => Promise<void>;
@@ -120,11 +129,11 @@ export function HubProvider({
   initialAuthenticated,
   initialCsrf,
   apiUrl,
-  initialBooks = INITIAL_BOOKS,
-  initialHabits = INITIAL_HABITS,
+  initialBooks,
+  initialHabits,
   initialHeatmap,
-  booksUnavailable = false,
-  habitsUnavailable = false,
+  booksUnavailable: initialBooksUnavailable = false,
+  habitsUnavailable: initialHabitsUnavailable = false,
 }: {
   children: React.ReactNode;
   initialAuthenticated: boolean;
@@ -138,12 +147,25 @@ export function HubProvider({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const isDemoMode = !apiUrl;
 
   const [dsaEntries, setDsaEntries] = useState<DsaEntry[]>(INITIAL_DSA_ENTRIES);
   const [selectedDsaId, setSelectedDsaId] = useState<string>(INITIAL_DSA_ENTRIES[0].id);
-  const [books, setBooks] = useState<BookItem[]>(initialBooks);
-  const [habits, setHabits] = useState<HabitTrack[]>(initialHabits);
+  const [books, setBooks] = useState<BookItem[]>(() => initialBooks ?? (isDemoMode ? INITIAL_BOOKS : []));
+  const [habits, setHabits] = useState<HabitTrack[]>(() => initialHabits ?? (isDemoMode ? INITIAL_HABITS : []));
   const [heatmapData, setHeatmapData] = useState<HeatmapDay[]>(() => initialHeatmap ?? generateHeatmapData());
+  const [booksUnavailable, setBooksUnavailable] = useState<boolean>(initialBooksUnavailable);
+  const [habitsUnavailable, setHabitsUnavailable] = useState<boolean>(initialHabitsUnavailable);
+  const [libraryHydrated, setLibraryHydrated] = useState<boolean>(
+    Boolean(isDemoMode || initialBooks !== undefined || initialHabits !== undefined)
+  );
+  const booksRef = useRef<BookItem[]>(books);
+  const habitsRef = useRef<HabitTrack[]>(habits);
+  const booksLoadedRef = useRef<boolean>(Boolean(isDemoMode || initialBooks !== undefined));
+  const habitsLoadedRef = useRef<boolean>(Boolean(isDemoMode || initialHabits !== undefined));
+
+  booksRef.current = books;
+  habitsRef.current = habits;
 
   const [briefOpen, setBriefOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -156,16 +178,119 @@ export function HubProvider({
   const isOwner = initialAuthenticated;
 
   useEffect(() => {
-    setBooks(initialBooks);
+    if (initialBooks !== undefined) {
+      setBooks(initialBooks);
+      booksLoadedRef.current = true;
+      setLibraryHydrated(true);
+    }
   }, [initialBooks]);
 
   useEffect(() => {
-    setHabits(initialHabits);
+    if (initialHabits !== undefined) {
+      setHabits(initialHabits);
+      habitsLoadedRef.current = true;
+      setLibraryHydrated(true);
+    }
   }, [initialHabits]);
 
   useEffect(() => {
     if (initialHeatmap) setHeatmapData(initialHeatmap);
   }, [initialHeatmap]);
+
+  const hydrateLibrary = useCallback(
+    (data: {
+      books?: BookItem[];
+      habits?: HabitTrack[];
+      heatmap?: HeatmapDay[];
+      booksUnavailable?: boolean;
+      habitsUnavailable?: boolean;
+    }) => {
+      if (data.books !== undefined) {
+        setBooks(data.books);
+        booksRef.current = data.books;
+        booksLoadedRef.current = true;
+      }
+      if (data.habits !== undefined) {
+        setHabits(data.habits);
+        habitsRef.current = data.habits;
+        habitsLoadedRef.current = true;
+      }
+      if (data.heatmap !== undefined) {
+        setHeatmapData(data.heatmap);
+      }
+      if (data.booksUnavailable !== undefined) {
+        setBooksUnavailable(data.booksUnavailable);
+      }
+      if (data.habitsUnavailable !== undefined) {
+        setHabitsUnavailable(data.habitsUnavailable);
+      }
+      setLibraryHydrated(true);
+    },
+    []
+  );
+
+  const ensureLibraryLoaded = useCallback(async (): Promise<{ books: BookItem[]; habits: HabitTrack[] }> => {
+    if (isDemoMode || !isOwner) {
+      return { books: booksRef.current, habits: habitsRef.current };
+    }
+    const needBooks = !booksLoadedRef.current;
+    const needHabits = !habitsLoadedRef.current;
+    if (!needBooks && !needHabits) {
+      return { books: booksRef.current, habits: habitsRef.current };
+    }
+
+    let nextBooks = booksRef.current;
+    let nextHabits = habitsRef.current;
+
+    await Promise.all([
+      needBooks
+        ? fetch('/api/owner/books', { cache: 'no-store' })
+            .then(async (res) => {
+              if (!res.ok) {
+                setBooksUnavailable(true);
+                return;
+              }
+              const data = (await res.json()) as BookItem[];
+              if (Array.isArray(data)) {
+                nextBooks = data;
+                setBooks(data);
+                booksRef.current = data;
+                booksLoadedRef.current = true;
+                setBooksUnavailable(false);
+              }
+            })
+            .catch(() => setBooksUnavailable(true))
+        : Promise.resolve(),
+      needHabits
+        ? fetch('/api/owner/habits', { cache: 'no-store' })
+            .then(async (res) => {
+              if (!res.ok) {
+                setHabitsUnavailable(true);
+                return;
+              }
+              const data = (await res.json()) as HabitTrack[];
+              if (Array.isArray(data)) {
+                nextHabits = data;
+                setHabits(data);
+                habitsRef.current = data;
+                habitsLoadedRef.current = true;
+                setHabitsUnavailable(false);
+              }
+            })
+            .catch(() => setHabitsUnavailable(true))
+        : Promise.resolve(),
+    ]);
+
+    setLibraryHydrated(true);
+    return { books: nextBooks, habits: nextHabits };
+  }, [isDemoMode, isOwner]);
+
+  // Lazily load owner books/habits if the Log Entry modal opens from a route that skipped library SSR
+  useEffect(() => {
+    if (adminModal && isOwner && (!booksLoadedRef.current || !habitsLoadedRef.current)) {
+      void ensureLibraryLoaded();
+    }
+  }, [adminModal, isOwner, ensureLibraryLoaded]);
 
   const showToast = useCallback((message: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -758,6 +883,9 @@ export function HubProvider({
       addDsaEntry,
       books,
       booksUnavailable,
+      libraryHydrated,
+      hydrateLibrary,
+      ensureLibraryLoaded,
       createBook,
       updateBook,
       deleteBook,
@@ -802,6 +930,9 @@ export function HubProvider({
       addDsaEntry,
       books,
       booksUnavailable,
+      libraryHydrated,
+      hydrateLibrary,
+      ensureLibraryLoaded,
       createBook,
       updateBook,
       deleteBook,

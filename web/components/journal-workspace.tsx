@@ -64,7 +64,7 @@ export default function JournalWorkspace({
   apiUnavailable?: boolean;
 }) {
   const router = useRouter();
-  const { habits, books, showToast } = useHub();
+  const { ensureLibraryLoaded, showToast } = useHub();
 
   const [entries, setEntries] = useState<JournalEntry[]>(initialEntries);
   const [query, setQuery] = useState('');
@@ -153,13 +153,14 @@ export default function JournalWorkspace({
     setLoadingActivity(true);
 
     try {
+      const { habits: liveHabits, books: liveBooks } = await ensureLibraryLoaded();
       const habitLines: string[] = [];
       let totalHabitMins = 0;
       let completedHabitCount = 0;
 
       // Fetch exact habit sessions per track so both today and backdated entries are accurate
       const sessionResults = await Promise.all(
-        habits.map(async (h) => {
+        liveHabits.map(async (h) => {
           if (!h.dbId) return { habit: h, sessions: null as HabitSessionItem[] | null };
           try {
             const res = await fetch(`/api/owner/habits/${h.dbId}/sessions`, { cache: 'no-store' });
@@ -208,7 +209,7 @@ export default function JournalWorkspace({
       const readingLines: string[] = [];
       let totalPagesRead = 0;
       let readingBookCount = 0;
-      for (const b of books) {
+      for (const b of liveBooks) {
         const daySessions = (b.sessions ?? []).filter((s) => s.sessionDate === targetDate);
         if (daySessions.length === 0) continue;
         readingBookCount += 1;

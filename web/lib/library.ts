@@ -13,7 +13,7 @@ export type LibraryLoadResult<T> = {
   demoMode: boolean;
 };
 
-function emptyHeatmap364(): HeatmapDay[] {
+export function emptyHeatmap364(): HeatmapDay[] {
   const days: HeatmapDay[] = [];
   const today = new Date();
   for (let i = 363; i >= 0; i--) {
@@ -25,6 +25,7 @@ function emptyHeatmap364(): HeatmapDay[] {
 }
 
 const api = process.env.HUB_API_URL?.replace(/\/$/, '');
+const PUBLIC_REVALIDATE_SECONDS = 60;
 
 export async function getBooksForViewer(isOwner: boolean): Promise<LibraryLoadResult<BookItem>> {
   // Only return sample records in explicit demo mode (when HUB_API_URL is unset).
@@ -49,7 +50,7 @@ export async function getBooksForViewer(isOwner: boolean): Promise<LibraryLoadRe
       }
     }
     const res = await fetch(`${api}/api/public/books`, {
-      cache: 'no-store',
+      next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
       signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
@@ -84,7 +85,7 @@ export async function getHabitsForViewer(isOwner: boolean): Promise<LibraryLoadR
       }
     }
     const res = await fetch(`${api}/api/public/habits`, {
-      cache: 'no-store',
+      next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
       signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
@@ -116,7 +117,7 @@ export async function getHabitHeatmap(isOwner = false): Promise<HeatmapDay[]> {
       }
     }
     const res = await fetch(`${api}/api/public/habits/heatmap`, {
-      cache: 'no-store',
+      next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
       signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
@@ -125,4 +126,19 @@ export async function getHabitHeatmap(isOwner = false): Promise<HeatmapDay[]> {
     }
   } catch {}
   return emptyHeatmap364();
+}
+
+export async function loadLibraryForViewer(isOwner: boolean) {
+  const [booksResult, habitsResult, heatmap] = await Promise.all([
+    getBooksForViewer(isOwner),
+    getHabitsForViewer(isOwner),
+    getHabitHeatmap(isOwner),
+  ]);
+  return {
+    books: booksResult.items,
+    booksUnavailable: booksResult.unavailable,
+    habits: habitsResult.items,
+    habitsUnavailable: habitsResult.unavailable,
+    heatmap,
+  };
 }

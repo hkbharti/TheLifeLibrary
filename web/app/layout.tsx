@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import { api, ownerSession } from '../lib/owner';
-import { getBooksForViewer, getHabitHeatmap, getHabitsForViewer } from '../lib/library';
 import { HubProvider } from '../components/hub-provider';
 import SiteHeader from '../components/site-header';
 import SiteFooter from '../components/site-footer';
@@ -41,11 +40,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     session = null;
   }
   const isOwner = Boolean(session);
-  const [booksResult, habitsResult, initialHeatmap] = await Promise.all([
-    getBooksForViewer(isOwner),
-    getHabitsForViewer(isOwner),
-    getHabitHeatmap(isOwner),
-  ]);
 
   return (
     <html
@@ -72,11 +66,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           initialAuthenticated={isOwner}
           initialCsrf={session?.csrf ?? null}
           apiUrl={api ?? null}
-          initialBooks={booksResult.items}
-          initialHabits={habitsResult.items}
-          initialHeatmap={initialHeatmap}
-          booksUnavailable={booksResult.unavailable}
-          habitsUnavailable={habitsResult.unavailable}
         >
           <SiteHeader />
           <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
