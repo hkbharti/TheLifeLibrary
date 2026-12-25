@@ -72,6 +72,8 @@ export default function StudyWorkspace({
   const [selectedTopic, setSelectedTopic] = useState<string>(() => initialNotes[0]?.topic ?? 'System Design');
   const [kindFilter, setKindFilter] = useState<'all' | StudyNoteKind>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | StudyNoteStatus>('all');
+  const [difficultyFilter, setDifficultyFilter] = useState<'all' | StudyNoteDifficulty>('all');
+  const [tagFilter, setTagFilter] = useState<string>('all');
   const [dueOnly, setDueOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [quizMode, setQuizMode] = useState(false);
@@ -139,18 +141,46 @@ export default function StudyWorkspace({
     }
   }, [topicSummaries, selectedTopic]);
 
+  const topicTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of notes) {
+      if (selectedTopic !== 'All' && n.topic !== selectedTopic) continue;
+      for (const raw of n.tags) {
+        const tag = raw.trim().toLowerCase();
+        if (!tag) continue;
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .map(([tag, count]) => ({ tag, count }));
+  }, [notes, selectedTopic]);
+
   const visibleNotes = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return notes.filter((n) => {
-      if (selectedTopic !== 'All' && n.topic !== selectedTopic) return false;
-      if (kindFilter !== 'all' && n.kind !== kindFilter) return false;
-      if (statusFilter !== 'all' && n.status !== statusFilter) return false;
-      if (dueOnly && !isDueToday(n)) return false;
-      if (!q) return true;
-      const hay = `${n.topic} ${n.title} ${n.summary} ${n.content} ${n.tags.join(' ')}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [notes, selectedTopic, kindFilter, statusFilter, dueOnly, query, todayIso]);
+    return notes
+      .filter((n) => {
+        if (selectedTopic !== 'All' && n.topic !== selectedTopic) return false;
+        if (kindFilter !== 'all' && n.kind !== kindFilter) return false;
+        if (statusFilter !== 'all' && n.status !== statusFilter) return false;
+        if (difficultyFilter !== 'all' && n.difficulty !== difficultyFilter) return false;
+        if (tagFilter !== 'all' && !n.tags.some((t) => t.trim().toLowerCase() === tagFilter)) return false;
+        if (dueOnly && !isDueToday(n)) return false;
+        if (!q) return true;
+        const hay = `${n.topic} ${n.title} ${n.summary} ${n.content} ${n.tags.join(' ')}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  }, [notes, selectedTopic, kindFilter, statusFilter, difficultyFilter, tagFilter, dueOnly, query, todayIso]);
+
+  const hasActiveFilters =
+    kindFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    difficultyFilter !== 'all' ||
+    tagFilter !== 'all' ||
+    dueOnly ||
+    query.trim().length > 0;
 
   const activeTopicStats = topicSummaries.find((t) => t.name === selectedTopic);
 
@@ -393,7 +423,10 @@ export default function StudyWorkspace({
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Study Topics</span>
             <button
               type="button"
-              onClick={() => setSelectedTopic('All')}
+              onClick={() => {
+                setSelectedTopic('All');
+                setTagFilter('all');
+              }}
               className={`text-[11px] font-semibold ${
                 selectedTopic === 'All' ? 'text-brand underline' : 'text-muted hover:text-ink'
               }`}
@@ -410,7 +443,10 @@ export default function StudyWorkspace({
                 <button
                   key={t.name}
                   type="button"
-                  onClick={() => setSelectedTopic(t.name)}
+                  onClick={() => {
+                    setSelectedTopic(t.name);
+                    setTagFilter('all');
+                  }}
                   className={`min-w-[170px] shrink-0 rounded-xl border p-3 text-left transition lg:min-w-0 lg:w-full ${
                     active
                       ? 'border-brand bg-brand/10 text-ink'
@@ -500,8 +536,8 @@ export default function StudyWorkspace({
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1 sm:w-48">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 sm:w-44">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
                   <input
                     type="text"
@@ -511,6 +547,17 @@ export default function StudyWorkspace({
                     className="w-full rounded-lg border border-hairline bg-obsidian py-1.5 pl-8 pr-2.5 text-xs text-ink focus:border-brand focus:outline-none"
                   />
                 </div>
+                <select
+                  value={difficultyFilter}
+                  onChange={(e) => setDifficultyFilter(e.target.value as 'all' | StudyNoteDifficulty)}
+                  aria-label="Filter by difficulty level"
+                  className="rounded-lg border border-hairline bg-obsidian px-2 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                >
+                  <option value="all">All Levels</option>
+                  <option value="Core">Core</option>
+                  <option value="Intermediate">Intermediate</option>
+                  <option value="Senior">Senior</option>
+                </select>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as 'all' | StudyNoteStatus)}
@@ -522,8 +569,57 @@ export default function StudyWorkspace({
                   <option value="Reviewing">Reviewing</option>
                   <option value="Mastered">Mastered</option>
                 </select>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKindFilter('all');
+                      setStatusFilter('all');
+                      setDifficultyFilter('all');
+                      setTagFilter('all');
+                      setDueOnly(false);
+                      setQuery('');
+                    }}
+                    className="rounded-lg border border-hairline bg-obsidian px-2 py-1.5 text-[11px] font-medium text-muted transition hover:border-brand/50 hover:text-ink"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
             </div>
+
+            {topicTags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-hairline/70 pt-2.5">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted mr-1">
+                  Sub-topics:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTagFilter('all')}
+                  className={`rounded-md px-2 py-0.5 text-[11px] transition ${
+                    tagFilter === 'all'
+                      ? 'border border-brand/40 bg-brand/15 font-semibold text-brand'
+                      : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                  }`}
+                >
+                  All
+                </button>
+                {topicTags.map(({ tag, count }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setTagFilter((prev) => (prev === tag ? 'all' : tag))}
+                    className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] transition ${
+                      tagFilter === tag
+                        ? 'border border-brand/40 bg-brand/15 font-semibold text-brand'
+                        : 'border border-hairline bg-obsidian text-muted hover:text-ink'
+                    }`}
+                  >
+                    #{tag} <span className="opacity-65">({count})</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Study Cards */}
