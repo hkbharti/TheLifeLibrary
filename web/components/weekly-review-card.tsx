@@ -70,9 +70,15 @@ export function WeeklyReviewCard({ compact = false }: { compact?: boolean }) {
             <Download className="h-3 w-3" />
             Backup JSON
           </a>
+          <Link
+            href="/review"
+            className="inline-flex items-center gap-1 rounded-lg border border-brand/35 bg-brand/10 px-2.5 py-1 text-[11px] font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
+          >
+            Full Review →
+          </Link>
           {compact && (
-            <Link href="/habits" className="text-[11px] font-semibold text-brand hover:underline">
-              Open Habits →
+            <Link href="/habits" className="text-[11px] font-semibold text-muted hover:text-ink hover:underline">
+              Habits →
             </Link>
           )}
         </div>

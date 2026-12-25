@@ -144,6 +144,19 @@ class JournalAndStudyTest {
             assertTrue(exportRes.body().contains("\"books\":["));
             assertTrue(exportRes.body().contains("\"habits\":["));
             assertTrue(exportRes.body().contains("\"journalEntries\":["));
+
+            // 6. Owner Weekly Review aggregates reading, habits, vault notes, and study/journal
+            assertEquals(401, request(client, "GET", root + "/api/owner/weekly-review", null, null).statusCode());
+            assertEquals(403, request(client, "GET", root + "/api/owner/weekly-review", "visitor-sub", null).statusCode());
+
+            var reviewRes = request(client, "GET", root + "/api/owner/weekly-review?days=7", "owner-sub", null);
+            assertEquals(200, reviewRes.statusCode());
+            assertTrue(reviewRes.body().contains("\"reading\":{"));
+            assertTrue(reviewRes.body().contains("\"habits\":{"));
+            assertTrue(reviewRes.body().contains("\"averageGoalCompletionPct\":"));
+            assertTrue(reviewRes.body().contains("\"vault\":{"));
+            assertTrue(reviewRes.body().contains("\"publishedInWindowCount\":"));
+            assertTrue(reviewRes.body().contains("\"studyAndJournal\":{"));
         }
     }
 

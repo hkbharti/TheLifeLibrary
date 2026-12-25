@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  BarChart3,
   BookOpen,
   Code2,
   Download,
@@ -27,6 +28,7 @@ import { useHub } from './hub-provider';
 
 const NAV_TABS = [
   { href: '/', label: 'Overview', ownerOnly: false, icon: LayoutGrid },
+  { href: '/review', label: 'Review', ownerOnly: true, icon: BarChart3 },
   { href: '/projects', label: 'Projects', ownerOnly: true, icon: FolderGit2 },
   { href: '/vault', label: 'Vault', ownerOnly: true, icon: Code2 },
   { href: '/study', label: 'Study', ownerOnly: true, icon: GraduationCap },
