@@ -11,6 +11,8 @@ export async function GET(request: Request) {
   const topic = url.searchParams.get('topic') ?? '';
   const tag = url.searchParams.get('tag') ?? '';
   const status = url.searchParams.get('status') ?? 'all';
+  const from = url.searchParams.get('from') ?? '';
+  const to = url.searchParams.get('to') ?? '';
 
   let isOwner = false;
   try {
@@ -19,6 +21,6 @@ export async function GET(request: Request) {
     isOwner = false;
   }
 
-  const result = await runSearchForViewer(q, { type, topic, tag, status }, isOwner);
+  const result = await runSearchForViewer(q, { type, topic, tag, status, from, to }, isOwner);
   return NextResponse.json(result);
 }

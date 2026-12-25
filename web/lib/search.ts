@@ -11,6 +11,7 @@ export type SearchHit = {
   published: boolean;
   score: number;
   matchReason?: string;
+  date?: string;
 };
 
 export type SearchResponse = {
@@ -25,6 +26,8 @@ export type SearchFilters = {
   topic?: string;
   tag?: string;
   status?: string;
+  from?: string;
+  to?: string;
 };
 
 export async function runSearchForViewer(
@@ -35,13 +38,23 @@ export async function runSearchForViewer(
   const q = query.trim();
   const f: SearchFilters = typeof filters === 'string' ? { type: filters } : filters;
   const scope: 'public' | 'owner' = isOwner ? 'owner' : 'public';
-  if (!api || (!q && !f.topic?.trim() && !f.tag?.trim())) {
+  const hasFilters = Boolean(
+    f.topic?.trim() ||
+      f.tag?.trim() ||
+      f.from?.trim() ||
+      f.to?.trim() ||
+      (f.type && f.type !== 'all') ||
+      (isOwner && f.status && f.status !== 'all')
+  );
+  if (!api || (!q && !hasFilters)) {
     return { query: q, scope, total: 0, hits: [] };
   }
 
   const params = new URLSearchParams({ q, type: f.type || 'all' });
   if (f.topic?.trim()) params.set('topic', f.topic.trim());
   if (f.tag?.trim()) params.set('tag', f.tag.trim());
+  if (f.from?.trim()) params.set('from', f.from.trim());
+  if (f.to?.trim()) params.set('to', f.to.trim());
   if (isOwner && f.status && f.status !== 'all') params.set('status', f.status);
 
   const endpoint = isOwner ? `/api/owner/search?${params}` : `/api/public/search?${params}`;

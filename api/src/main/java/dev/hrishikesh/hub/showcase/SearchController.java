@@ -1,10 +1,15 @@
 package dev.hrishikesh.hub.showcase;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -16,9 +21,20 @@ public class SearchController {
     private static final Set<String> VALID_STATUS = Set.of("all", "published", "draft");
 
     private final JdbcClient jdbc;
+    private final ZoneId zoneId;
 
-    public SearchController(JdbcClient jdbc) {
+    public SearchController(
+        JdbcClient jdbc,
+        @Value("${hub.timezone:Asia/Kolkata}") String timezone
+    ) {
         this.jdbc = jdbc;
+        ZoneId resolved;
+        try {
+            resolved = ZoneId.of(timezone);
+        } catch (Exception ex) {
+            resolved = ZoneId.of("Asia/Kolkata");
+        }
+        this.zoneId = resolved;
     }
 
     public record SearchHit(
@@ -30,7 +46,8 @@ public class SearchController {
         String href,
         boolean published,
         int score,
-        String matchReason
+        String matchReason,
+        String date
     ) {}
 
     public record SearchResponse(
@@ -49,6 +66,7 @@ public class SearchController {
         String summary,
         String techStack,
         boolean published,
+        Timestamp recordTs,
         double ftRank
     ) {}
 
@@ -60,6 +78,7 @@ public class SearchController {
         String body,
         String tags,
         boolean published,
+        Timestamp recordTs,
         double ftRank
     ) {}
 
@@ -70,6 +89,7 @@ public class SearchController {
         String category,
         String publicTakeaway,
         String matchedChapter,
+        Timestamp recordTs,
         double ftRank
     ) {}
 
@@ -79,6 +99,7 @@ public class SearchController {
         String category,
         int streak,
         String lastSession,
+        Timestamp recordTs,
         double ftRank
     ) {}
 
@@ -90,6 +111,7 @@ public class SearchController {
         String summary,
         String content,
         String tags,
+        Timestamp recordTs,
         double ftRank
     ) {}
 
@@ -110,9 +132,11 @@ public class SearchController {
         @RequestParam(name = "q", defaultValue = "") String q,
         @RequestParam(name = "type", defaultValue = "all") String type,
         @RequestParam(name = "topic", defaultValue = "") String topic,
-        @RequestParam(name = "tag", defaultValue = "") String tag
+        @RequestParam(name = "tag", defaultValue = "") String tag,
+        @RequestParam(name = "from", defaultValue = "") String from,
+        @RequestParam(name = "to", defaultValue = "") String to
     ) {
-        return runSearch(q, type, topic, tag, "published", false);
+        return runSearch(q, type, topic, tag, "published", from, to, false);
     }
 
     @GetMapping("/api/owner/search")
@@ -121,9 +145,11 @@ public class SearchController {
         @RequestParam(name = "type", defaultValue = "all") String type,
         @RequestParam(name = "topic", defaultValue = "") String topic,
         @RequestParam(name = "tag", defaultValue = "") String tag,
-        @RequestParam(name = "status", defaultValue = "all") String status
+        @RequestParam(name = "status", defaultValue = "all") String status,
+        @RequestParam(name = "from", defaultValue = "") String from,
+        @RequestParam(name = "to", defaultValue = "") String to
     ) {
-        return runSearch(q, type, topic, tag, status, true);
+        return runSearch(q, type, topic, tag, status, from, to, true);
     }
 
     private SearchResponse runSearch(
@@ -132,6 +158,8 @@ public class SearchController {
         String rawTopic,
         String rawTag,
         String rawStatus,
+        String rawFrom,
+        String rawTo,
         boolean isOwner
     ) {
         String query = rawQuery == null ? "" : rawQuery.trim();
@@ -144,13 +172,30 @@ public class SearchController {
         if (!VALID_STATUS.contains(status)) status = "all";
         if (!isOwner) status = "published";
 
-        if (query.isEmpty() && topicFilter.isEmpty() && tagFilter.isEmpty()) {
+        LocalDate fromDate = parseDate(rawFrom);
+        LocalDate toDate = parseDate(rawTo);
+        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+            LocalDate tmp = fromDate;
+            fromDate = toDate;
+            toDate = tmp;
+        }
+        Timestamp fromTs = fromDate != null ? Timestamp.from(fromDate.atStartOfDay(zoneId).toInstant()) : null;
+        Timestamp toTsExclusive = toDate != null ? Timestamp.from(toDate.plusDays(1).atStartOfDay(zoneId).toInstant()) : null;
+
+        boolean hasFilters = !topicFilter.isEmpty()
+            || !tagFilter.isEmpty()
+            || fromDate != null
+            || toDate != null
+            || (!"all".equals(type))
+            || (isOwner && !"all".equals(status));
+
+        if (query.isEmpty() && !hasFilters) {
             return new SearchResponse("", scope, 0, List.of());
         }
 
-        String effectiveQuery = query.isEmpty() ? (!tagFilter.isEmpty() ? tagFilter : topicFilter) : query;
-        String like = "%" + escapeLike(effectiveQuery.toLowerCase(Locale.ROOT)) + "%";
-        String qLower = effectiveQuery.toLowerCase(Locale.ROOT);
+        boolean hasTextQuery = !query.isEmpty();
+        String like = hasTextQuery ? "%" + escapeLike(query.toLowerCase(Locale.ROOT)) + "%" : "%";
+        String qLower = query.toLowerCase(Locale.ROOT);
         List<SearchHit> hits = new ArrayList<>();
 
         if ("all".equals(type) || "project".equals(type)) {
@@ -159,20 +204,9 @@ public class SearchController {
                 : "draft".equals(status)
                     ? "(published_at IS NULL OR published_at > CURRENT_TIMESTAMP)"
                     : "TRUE";
-
-            String sql = """
-                SELECT slug, title, category, collection_name, tagline, summary, tech_stack,
-                       (published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP) AS published,
-                       COALESCE(ts_rank(
-                           to_tsvector('english',
-                               COALESCE(title,'') || ' ' || COALESCE(tagline,'') || ' ' ||
-                               COALESCE(category,'') || ' ' || COALESCE(collection_name,'') || ' ' ||
-                               COALESCE(summary,'') || ' ' || COALESCE(architecture,'') || ' ' ||
-                               COALESCE(tech_stack,'')),
-                           websearch_to_tsquery('english', :rawQ)
-                       ), 0)::double precision AS ft_rank
-                FROM project_item
-                WHERE\s""" + pubClause + "\n" + """
+            String dateClause = buildTsDateClause("COALESCE(published_at, updated_at)", fromTs, toTsExclusive);
+            String textClause = hasTextQuery
+                ? """
                   AND (
                     LOWER(title) LIKE :q ESCAPE '\\'
                     OR LOWER(tagline) LIKE :q ESCAPE '\\'
@@ -187,14 +221,37 @@ public class SearchController {
                         COALESCE(summary,'') || ' ' || COALESCE(architecture,'') || ' ' ||
                         COALESCE(tech_stack,'')) @@ websearch_to_tsquery('english', :rawQ)
                   )
-                LIMIT 20
+                  """
+                : "";
+            String rankExpr = hasTextQuery
+                ? """
+                  COALESCE(ts_rank(
+                      to_tsvector('english',
+                          COALESCE(title,'') || ' ' || COALESCE(tagline,'') || ' ' ||
+                          COALESCE(category,'') || ' ' || COALESCE(collection_name,'') || ' ' ||
+                          COALESCE(summary,'') || ' ' || COALESCE(architecture,'') || ' ' ||
+                          COALESCE(tech_stack,'')),
+                      websearch_to_tsquery('english', :rawQ)
+                  ), 0)::double precision AS ft_rank
+                  """
+                : "0::double precision AS ft_rank";
+
+            String sql = """
+                SELECT slug, title, category, collection_name, tagline, summary, tech_stack,
+                       (published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP) AS published,
+                       COALESCE(published_at, updated_at) AS record_ts,
+                       """ + rankExpr + "\n" + """
+                FROM project_item
+                WHERE\s""" + pubClause + "\n" + dateClause + "\n" + textClause + """
+                ORDER BY COALESCE(published_at, updated_at) DESC, id DESC
+                LIMIT 25
                 """;
-            List<ProjectHitRow> rows = jdbc.sql(sql)
-                .param("q", like)
-                .param("rawQ", effectiveQuery)
-                .query(ProjectHitRow.class)
-                .list();
-            for (ProjectHitRow r : rows) {
+            var stmt = jdbc.sql(sql);
+            if (hasTextQuery) stmt = stmt.param("q", like).param("rawQ", query);
+            if (fromTs != null) stmt = stmt.param("fromTs", fromTs);
+            if (toTsExclusive != null) stmt = stmt.param("toTs", toTsExclusive);
+
+            for (ProjectHitRow r : stmt.query(ProjectHitRow.class).list()) {
                 if (!topicFilter.isEmpty()
                     && !containsIgnoreCase(r.category(), topicFilter)
                     && !containsIgnoreCase(r.collectionName(), topicFilter)) {
@@ -203,7 +260,9 @@ public class SearchController {
                 if (!tagFilter.isEmpty() && !containsIgnoreCase(r.techStack(), tagFilter)) {
                     continue;
                 }
-                ScoredMatch m = scoreMatch(qLower, r.title(), r.summary(), r.techStack(), r.ftRank());
+                ScoredMatch m = hasTextQuery
+                    ? scoreMatch(qLower, r.title(), r.summary(), r.techStack(), r.ftRank())
+                    : new ScoredMatch(60, "filter-match");
                 hits.add(new SearchHit(
                     "project",
                     r.slug(),
@@ -213,7 +272,8 @@ public class SearchController {
                     "/projects/" + r.slug(),
                     r.published(),
                     m.score(),
-                    m.reason()
+                    m.reason(),
+                    formatDate(r.recordTs())
                 ));
             }
         }
@@ -224,21 +284,11 @@ public class SearchController {
                 : "draft".equals(status)
                     ? "(published_at IS NULL OR published_at > CURRENT_TIMESTAMP)"
                     : "TRUE";
-
+            String dateClause = buildTsDateClause("COALESCE(published_at, updated_at)", fromTs, toTsExclusive);
             String codeExpr = isOwner ? " || ' ' || COALESCE(code,'')" : "";
             String codeLike = isOwner ? " OR LOWER(COALESCE(code, '')) LIKE :q ESCAPE '\\'" : "";
-            String sql = """
-                SELECT slug, title, topic, difficulty, body, tags,
-                       (published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP) AS published,
-                       COALESCE(ts_rank(
-                           to_tsvector('english',
-                               COALESCE(title,'') || ' ' || COALESCE(topic,'') || ' ' ||
-                               COALESCE(tags,'') || ' ' || COALESCE(body,'')""" + codeExpr + """
-                           ),
-                           websearch_to_tsquery('english', :rawQ)
-                       ), 0)::double precision AS ft_rank
-                FROM vault_note
-                WHERE\s""" + pubClause + "\n" + """
+            String textClause = hasTextQuery
+                ? """
                   AND (
                     LOWER(title) LIKE :q ESCAPE '\\'
                     OR LOWER(topic) LIKE :q ESCAPE '\\'
@@ -249,21 +299,45 @@ public class SearchController {
                         COALESCE(tags,'') || ' ' || COALESCE(body,'')""" + codeExpr + """
                     ) @@ websearch_to_tsquery('english', :rawQ)
                   )
-                LIMIT 20
+                  """
+                : "";
+            String rankExpr = hasTextQuery
+                ? """
+                  COALESCE(ts_rank(
+                      to_tsvector('english',
+                          COALESCE(title,'') || ' ' || COALESCE(topic,'') || ' ' ||
+                          COALESCE(tags,'') || ' ' || COALESCE(body,'')""" + codeExpr + """
+                      ),
+                      websearch_to_tsquery('english', :rawQ)
+                  ), 0)::double precision AS ft_rank
+                  """
+                : "0::double precision AS ft_rank";
+
+            String sql = """
+                SELECT slug, title, topic, difficulty, body, tags,
+                       (published_at IS NOT NULL AND published_at <= CURRENT_TIMESTAMP) AS published,
+                       COALESCE(published_at, updated_at) AS record_ts,
+                       """ + rankExpr + "\n" + """
+                FROM vault_note
+                WHERE\s""" + pubClause + "\n" + dateClause + "\n" + textClause + """
+                ORDER BY COALESCE(published_at, updated_at) DESC, id DESC
+                LIMIT 25
                 """;
-            List<NoteHitRow> rows = jdbc.sql(sql)
-                .param("q", like)
-                .param("rawQ", effectiveQuery)
-                .query(NoteHitRow.class)
-                .list();
-            for (NoteHitRow r : rows) {
+            var stmt = jdbc.sql(sql);
+            if (hasTextQuery) stmt = stmt.param("q", like).param("rawQ", query);
+            if (fromTs != null) stmt = stmt.param("fromTs", fromTs);
+            if (toTsExclusive != null) stmt = stmt.param("toTs", toTsExclusive);
+
+            for (NoteHitRow r : stmt.query(NoteHitRow.class).list()) {
                 if (!topicFilter.isEmpty() && !containsIgnoreCase(r.topic(), topicFilter)) {
                     continue;
                 }
                 if (!tagFilter.isEmpty() && !containsIgnoreCase(r.tags(), tagFilter)) {
                     continue;
                 }
-                ScoredMatch m = scoreMatch(qLower, r.title(), r.body(), r.tags(), r.ftRank());
+                ScoredMatch m = hasTextQuery
+                    ? scoreMatch(qLower, r.title(), r.body(), r.tags(), r.ftRank())
+                    : new ScoredMatch(60, "filter-match");
                 hits.add(new SearchHit(
                     "note",
                     r.slug(),
@@ -273,13 +347,15 @@ public class SearchController {
                     "/vault/" + r.slug(),
                     r.published(),
                     m.score(),
-                    m.reason()
+                    m.reason(),
+                    formatDate(r.recordTs())
                 ));
             }
         }
 
         if (("all".equals(type) || "book".equals(type)) && !"draft".equals(status)) {
-            String chapterSub = isOwner
+            String dateClause = buildTsDateClause("COALESCE(b.completed_at::timestamptz, b.updated_at)", fromTs, toTsExclusive);
+            String chapterSub = (isOwner && hasTextQuery)
                 ? """
                   COALESCE((
                     SELECT c.title || ': ' || c.summary
@@ -293,7 +369,7 @@ public class SearchController {
                   ), '') AS matched_chapter
                   """
                 : "'' AS matched_chapter";
-            String chapterExists = isOwner
+            String chapterExists = (isOwner && hasTextQuery)
                 ? """
                   OR EXISTS (
                     SELECT 1 FROM book_chapter c
@@ -304,36 +380,51 @@ public class SearchController {
                   )
                   """
                 : "";
+            String textClause = hasTextQuery
+                ? """
+                  AND (
+                    LOWER(b.title) LIKE :q ESCAPE '\\'
+                    OR LOWER(b.author) LIKE :q ESCAPE '\\'
+                    OR LOWER(b.category) LIKE :q ESCAPE '\\'
+                    OR LOWER(b.public_takeaway) LIKE :q ESCAPE '\\'
+                    OR to_tsvector('english',
+                        COALESCE(b.title,'') || ' ' || COALESCE(b.author,'') || ' ' ||
+                        COALESCE(b.category,'') || ' ' || COALESCE(b.public_takeaway,'') || ' ' ||
+                        COALESCE(b.quote,'')) @@ websearch_to_tsquery('english', :rawQ)
+                    """ + chapterExists + """
+                  )
+                  """
+                : "";
+            String rankExpr = hasTextQuery
+                ? """
+                  COALESCE(ts_rank(
+                      to_tsvector('english',
+                          COALESCE(b.title,'') || ' ' || COALESCE(b.author,'') || ' ' ||
+                          COALESCE(b.category,'') || ' ' || COALESCE(b.public_takeaway,'') || ' ' ||
+                          COALESCE(b.quote,'')),
+                      websearch_to_tsquery('english', :rawQ)
+                  ), 0)::double precision AS ft_rank
+                  """
+                : "0::double precision AS ft_rank";
 
             String sql = """
                 SELECT b.slug, b.title, b.author, b.category, b.public_takeaway,
                        """ + chapterSub + """
                        ,
-                       COALESCE(ts_rank(
-                           to_tsvector('english',
-                               COALESCE(b.title,'') || ' ' || COALESCE(b.author,'') || ' ' ||
-                               COALESCE(b.category,'') || ' ' || COALESCE(b.public_takeaway,'') || ' ' ||
-                               COALESCE(b.quote,'')),
-                           websearch_to_tsquery('english', :rawQ)
-                       ), 0)::double precision AS ft_rank
+                       COALESCE(b.completed_at::timestamptz, b.updated_at) AS record_ts,
+                       """ + rankExpr + "\n" + """
                 FROM book_item b
-                WHERE LOWER(b.title) LIKE :q ESCAPE '\\'
-                   OR LOWER(b.author) LIKE :q ESCAPE '\\'
-                   OR LOWER(b.category) LIKE :q ESCAPE '\\'
-                   OR LOWER(b.public_takeaway) LIKE :q ESCAPE '\\'
-                   OR to_tsvector('english',
-                       COALESCE(b.title,'') || ' ' || COALESCE(b.author,'') || ' ' ||
-                       COALESCE(b.category,'') || ' ' || COALESCE(b.public_takeaway,'') || ' ' ||
-                       COALESCE(b.quote,'')) @@ websearch_to_tsquery('english', :rawQ)
-                   """ + chapterExists + """
-                LIMIT 20
+                WHERE TRUE
+                """ + dateClause + "\n" + textClause + """
+                ORDER BY b.updated_at DESC, b.id DESC
+                LIMIT 25
                 """;
-            List<BookHitRow> rows = jdbc.sql(sql)
-                .param("q", like)
-                .param("rawQ", effectiveQuery)
-                .query(BookHitRow.class)
-                .list();
-            for (BookHitRow r : rows) {
+            var stmt = jdbc.sql(sql);
+            if (hasTextQuery) stmt = stmt.param("q", like).param("rawQ", query);
+            if (fromTs != null) stmt = stmt.param("fromTs", fromTs);
+            if (toTsExclusive != null) stmt = stmt.param("toTs", toTsExclusive);
+
+            for (BookHitRow r : stmt.query(BookHitRow.class).list()) {
                 if (!topicFilter.isEmpty() && !containsIgnoreCase(r.category(), topicFilter)) {
                     continue;
                 }
@@ -341,7 +432,9 @@ public class SearchController {
                     continue;
                 }
                 String snippetSrc = (isOwner && !r.matchedChapter().isBlank()) ? r.matchedChapter() : r.publicTakeaway();
-                ScoredMatch m = scoreMatch(qLower, r.title(), snippetSrc, r.category(), r.ftRank());
+                ScoredMatch m = hasTextQuery
+                    ? scoreMatch(qLower, r.title(), snippetSrc, r.category(), r.ftRank())
+                    : new ScoredMatch(60, "filter-match");
                 hits.add(new SearchHit(
                     "book",
                     r.slug(),
@@ -351,7 +444,8 @@ public class SearchController {
                     "/books",
                     true,
                     m.score(),
-                    m.reason()
+                    m.reason(),
+                    formatDate(r.recordTs())
                 ));
             }
         }
@@ -360,29 +454,41 @@ public class SearchController {
             String lastSessExpr = isOwner ? "last_session" : "'' AS last_session";
             String lastSessLike = isOwner ? " OR LOWER(last_session) LIKE :q ESCAPE '\\'" : "";
             String privacyClause = isOwner ? "TRUE" : "is_private = false";
-            String sql = """
-                SELECT slug, name, category, streak,\s""" + lastSessExpr + """
-                       ,
-                       COALESCE(ts_rank(
-                           to_tsvector('english', COALESCE(name,'') || ' ' || COALESCE(category,'')),
-                           websearch_to_tsquery('english', :rawQ)
-                       ), 0)::double precision AS ft_rank
-                FROM habit_track
-                WHERE\s""" + privacyClause + "\n" + """
+            String dateClause = buildTsDateClause("updated_at", fromTs, toTsExclusive);
+            String textClause = hasTextQuery
+                ? """
                   AND (
                     LOWER(name) LIKE :q ESCAPE '\\'
                     OR LOWER(category) LIKE :q ESCAPE '\\'""" + lastSessLike + "\n" + """
                     OR to_tsvector('english', COALESCE(name,'') || ' ' || COALESCE(category,''))
                        @@ websearch_to_tsquery('english', :rawQ)
                   )
-                LIMIT 20
+                  """
+                : "";
+            String rankExpr = hasTextQuery
+                ? """
+                  COALESCE(ts_rank(
+                      to_tsvector('english', COALESCE(name,'') || ' ' || COALESCE(category,'')),
+                      websearch_to_tsquery('english', :rawQ)
+                  ), 0)::double precision AS ft_rank
+                  """
+                : "0::double precision AS ft_rank";
+
+            String sql = """
+                SELECT slug, name, category, streak,\s""" + lastSessExpr + """
+                       , updated_at AS record_ts,
+                       """ + rankExpr + "\n" + """
+                FROM habit_track
+                WHERE\s""" + privacyClause + "\n" + dateClause + "\n" + textClause + """
+                ORDER BY updated_at DESC, id DESC
+                LIMIT 25
                 """;
-            List<HabitHitRow> rows = jdbc.sql(sql)
-                .param("q", like)
-                .param("rawQ", effectiveQuery)
-                .query(HabitHitRow.class)
-                .list();
-            for (HabitHitRow r : rows) {
+            var stmt = jdbc.sql(sql);
+            if (hasTextQuery) stmt = stmt.param("q", like).param("rawQ", query);
+            if (fromTs != null) stmt = stmt.param("fromTs", fromTs);
+            if (toTsExclusive != null) stmt = stmt.param("toTs", toTsExclusive);
+
+            for (HabitHitRow r : stmt.query(HabitHitRow.class).list()) {
                 if (!topicFilter.isEmpty() && !containsIgnoreCase(r.category(), topicFilter)) {
                     continue;
                 }
@@ -392,7 +498,9 @@ public class SearchController {
                 String snippetSrc = isOwner && !r.lastSession().isBlank()
                     ? "Last session: " + r.lastSession()
                     : r.category() + " track • " + r.streak() + "-day streak";
-                ScoredMatch m = scoreMatch(qLower, r.name(), snippetSrc, r.category(), r.ftRank());
+                ScoredMatch m = hasTextQuery
+                    ? scoreMatch(qLower, r.name(), snippetSrc, r.category(), r.ftRank())
+                    : new ScoredMatch(60, "filter-match");
                 hits.add(new SearchHit(
                     "habit",
                     r.slug(),
@@ -402,38 +510,55 @@ public class SearchController {
                     "/habits",
                     true,
                     m.score(),
-                    m.reason()
+                    m.reason(),
+                    formatDate(r.recordTs())
                 ));
             }
         }
 
         if (isOwner && ("all".equals(type) || "study".equals(type)) && !"draft".equals(status)) {
+            String dateClause = buildTsDateClause("updated_at", fromTs, toTsExclusive);
+            String textClause = hasTextQuery
+                ? """
+                  AND (
+                    LOWER(topic) LIKE :q ESCAPE '\\'
+                    OR LOWER(title) LIKE :q ESCAPE '\\'
+                    OR LOWER(summary) LIKE :q ESCAPE '\\'
+                    OR LOWER(content) LIKE :q ESCAPE '\\'
+                    OR LOWER(tags) LIKE :q ESCAPE '\\'
+                    OR to_tsvector('english',
+                        COALESCE(topic,'') || ' ' || COALESCE(title,'') || ' ' ||
+                        COALESCE(summary,'') || ' ' || COALESCE(content,'') || ' ' || COALESCE(tags,''))
+                       @@ websearch_to_tsquery('english', :rawQ)
+                  )
+                  """
+                : "";
+            String rankExpr = hasTextQuery
+                ? """
+                  COALESCE(ts_rank(
+                      to_tsvector('english',
+                          COALESCE(topic,'') || ' ' || COALESCE(title,'') || ' ' ||
+                          COALESCE(summary,'') || ' ' || COALESCE(content,'') || ' ' || COALESCE(tags,'')),
+                      websearch_to_tsquery('english', :rawQ)
+                  ), 0)::double precision AS ft_rank
+                  """
+                : "0::double precision AS ft_rank";
+
             String sql = """
-                SELECT id, topic, kind, title, summary, content, tags,
-                       COALESCE(ts_rank(
-                           to_tsvector('english',
-                               COALESCE(topic,'') || ' ' || COALESCE(title,'') || ' ' ||
-                               COALESCE(summary,'') || ' ' || COALESCE(content,'') || ' ' || COALESCE(tags,'')),
-                           websearch_to_tsquery('english', :rawQ)
-                       ), 0)::double precision AS ft_rank
+                SELECT id, topic, kind, title, summary, content, tags, updated_at AS record_ts,
+                       """ + rankExpr + "\n" + """
                 FROM study_note
-                WHERE LOWER(topic) LIKE :q ESCAPE '\\'
-                   OR LOWER(title) LIKE :q ESCAPE '\\'
-                   OR LOWER(summary) LIKE :q ESCAPE '\\'
-                   OR LOWER(content) LIKE :q ESCAPE '\\'
-                   OR LOWER(tags) LIKE :q ESCAPE '\\'
-                   OR to_tsvector('english',
-                       COALESCE(topic,'') || ' ' || COALESCE(title,'') || ' ' ||
-                       COALESCE(summary,'') || ' ' || COALESCE(content,'') || ' ' || COALESCE(tags,''))
-                      @@ websearch_to_tsquery('english', :rawQ)
-                LIMIT 20
+                WHERE TRUE
+                """ + dateClause + "\n" + textClause + """
+                ORDER BY updated_at DESC, id DESC
+                LIMIT 30
                 """;
-            List<StudyHitRow> rows = jdbc.sql(sql)
-                .param("q", like)
-                .param("rawQ", effectiveQuery)
-                .query(StudyHitRow.class)
-                .list();
-            for (StudyHitRow r : rows) {
+            var stmt = jdbc.sql(sql);
+            if (hasTextQuery) stmt = stmt.param("q", like).param("rawQ", query);
+            if (fromTs != null) stmt = stmt.param("fromTs", fromTs);
+            if (toTsExclusive != null) stmt = stmt.param("toTs", toTsExclusive);
+
+            for (StudyHitRow r : stmt.query(StudyHitRow.class).list()) {
                 if (!topicFilter.isEmpty() && !containsIgnoreCase(r.topic(), topicFilter)) {
                     continue;
                 }
@@ -441,7 +566,9 @@ public class SearchController {
                     continue;
                 }
                 String kindLabel = "interview".equals(r.kind()) ? "Interview Q&A" : ("cheatsheet".equals(r.kind()) ? "Cheat Sheet" : "Key Points");
-                ScoredMatch m = scoreMatch(qLower, r.title(), r.summary() + " " + r.content(), r.tags(), r.ftRank());
+                ScoredMatch m = hasTextQuery
+                    ? scoreMatch(qLower, r.title(), r.summary() + " " + r.content(), r.tags(), r.ftRank())
+                    : new ScoredMatch(60, "filter-match");
                 hits.add(new SearchHit(
                     "study",
                     String.valueOf(r.id()),
@@ -451,48 +578,70 @@ public class SearchController {
                     "/study",
                     true,
                     m.score(),
-                    m.reason()
+                    m.reason(),
+                    formatDate(r.recordTs())
                 ));
             }
         }
 
         if (isOwner && ("all".equals(type) || "journal".equals(type)) && !"draft".equals(status)) {
+            StringBuilder dateClause = new StringBuilder();
+            if (fromDate != null) dateClause.append(" AND entry_date >= :fromDate ");
+            if (toDate != null) dateClause.append(" AND entry_date <= :toDate ");
+
+            String textClause = hasTextQuery
+                ? """
+                  AND (
+                    LOWER(title) LIKE :q ESCAPE '\\'
+                    OR LOWER(category) LIKE :q ESCAPE '\\'
+                    OR LOWER(highlights) LIKE :q ESCAPE '\\'
+                    OR LOWER(body) LIKE :q ESCAPE '\\'
+                    OR LOWER(next_focus) LIKE :q ESCAPE '\\'
+                    OR LOWER(tags) LIKE :q ESCAPE '\\'
+                    OR to_tsvector('english',
+                        COALESCE(title,'') || ' ' || COALESCE(category,'') || ' ' ||
+                        COALESCE(highlights,'') || ' ' || COALESCE(body,'') || ' ' ||
+                        COALESCE(next_focus,'') || ' ' || COALESCE(tags,''))
+                       @@ websearch_to_tsquery('english', :rawQ)
+                  )
+                  """
+                : "";
+            String rankExpr = hasTextQuery
+                ? """
+                  COALESCE(ts_rank(
+                      to_tsvector('english',
+                          COALESCE(title,'') || ' ' || COALESCE(category,'') || ' ' ||
+                          COALESCE(highlights,'') || ' ' || COALESCE(body,'') || ' ' ||
+                          COALESCE(next_focus,'') || ' ' || COALESCE(tags,'')),
+                      websearch_to_tsquery('english', :rawQ)
+                  ), 0)::double precision AS ft_rank
+                  """
+                : "0::double precision AS ft_rank";
+
             String sql = """
                 SELECT id, entry_date::text AS entry_date, title, category, mood, highlights, body, tags,
-                       COALESCE(ts_rank(
-                           to_tsvector('english',
-                               COALESCE(title,'') || ' ' || COALESCE(category,'') || ' ' ||
-                               COALESCE(highlights,'') || ' ' || COALESCE(body,'') || ' ' ||
-                               COALESCE(next_focus,'') || ' ' || COALESCE(tags,'')),
-                           websearch_to_tsquery('english', :rawQ)
-                       ), 0)::double precision AS ft_rank
+                       """ + rankExpr + "\n" + """
                 FROM journal_entry
-                WHERE LOWER(title) LIKE :q ESCAPE '\\'
-                   OR LOWER(category) LIKE :q ESCAPE '\\'
-                   OR LOWER(highlights) LIKE :q ESCAPE '\\'
-                   OR LOWER(body) LIKE :q ESCAPE '\\'
-                   OR LOWER(next_focus) LIKE :q ESCAPE '\\'
-                   OR LOWER(tags) LIKE :q ESCAPE '\\'
-                   OR to_tsvector('english',
-                       COALESCE(title,'') || ' ' || COALESCE(category,'') || ' ' ||
-                       COALESCE(highlights,'') || ' ' || COALESCE(body,'') || ' ' ||
-                       COALESCE(next_focus,'') || ' ' || COALESCE(tags,''))
-                      @@ websearch_to_tsquery('english', :rawQ)
-                LIMIT 20
+                WHERE TRUE
+                """ + dateClause + "\n" + textClause + """
+                ORDER BY entry_date DESC, id DESC
+                LIMIT 25
                 """;
-            List<JournalHitRow> rows = jdbc.sql(sql)
-                .param("q", like)
-                .param("rawQ", effectiveQuery)
-                .query(JournalHitRow.class)
-                .list();
-            for (JournalHitRow r : rows) {
+            var stmt = jdbc.sql(sql);
+            if (hasTextQuery) stmt = stmt.param("q", like).param("rawQ", query);
+            if (fromDate != null) stmt = stmt.param("fromDate", fromDate);
+            if (toDate != null) stmt = stmt.param("toDate", toDate);
+
+            for (JournalHitRow r : stmt.query(JournalHitRow.class).list()) {
                 if (!topicFilter.isEmpty() && !containsIgnoreCase(r.category(), topicFilter)) {
                     continue;
                 }
                 if (!tagFilter.isEmpty() && !containsIgnoreCase(r.tags(), tagFilter)) {
                     continue;
                 }
-                ScoredMatch m = scoreMatch(qLower, r.title(), r.highlights() + " " + r.body(), r.tags(), r.ftRank());
+                ScoredMatch m = hasTextQuery
+                    ? scoreMatch(qLower, r.title(), r.highlights() + " " + r.body(), r.tags(), r.ftRank())
+                    : new ScoredMatch(60, "filter-match");
                 hits.add(new SearchHit(
                     "journal",
                     String.valueOf(r.id()),
@@ -502,13 +651,43 @@ public class SearchController {
                     "/journal",
                     true,
                     m.score(),
-                    m.reason()
+                    m.reason(),
+                    r.entryDate()
                 ));
             }
         }
 
-        hits.sort(Comparator.comparingInt(SearchHit::score).reversed().thenComparing(SearchHit::title));
+        hits.sort(
+            Comparator.comparingInt(SearchHit::score).reversed()
+                .thenComparing(h -> h.date() != null ? h.date() : "", Comparator.reverseOrder())
+                .thenComparing(SearchHit::title)
+        );
         return new SearchResponse(query, scope, hits.size(), hits);
+    }
+
+    private String buildTsDateClause(String columnExpr, Timestamp fromTs, Timestamp toTsExclusive) {
+        StringBuilder sb = new StringBuilder();
+        if (fromTs != null) {
+            sb.append(" AND ").append(columnExpr).append(" >= :fromTs ");
+        }
+        if (toTsExclusive != null) {
+            sb.append(" AND ").append(columnExpr).append(" < :toTs ");
+        }
+        return sb.toString();
+    }
+
+    private String formatDate(Timestamp ts) {
+        if (ts == null) return "";
+        return ts.toInstant().atZone(zoneId).toLocalDate().toString();
+    }
+
+    private static LocalDate parseDate(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
     }
 
     private record ScoredMatch(int score, String reason) {}
