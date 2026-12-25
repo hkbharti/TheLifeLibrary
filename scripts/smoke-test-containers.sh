@@ -54,12 +54,14 @@ curl -fsS "${API_BASE}/api/public/habits/heatmap" | grep -q '"dsa":' || {
   exit 1
 }
 
-echo "==> Checking Owner RBAC gate (unauthenticated must return 401)..."
-OWNER_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${API_BASE}/api/owner/notes")"
-if [[ "${OWNER_STATUS}" != "401" ]]; then
-  echo "ERROR: Expected 401 on /api/owner/notes, got ${OWNER_STATUS}" >&2
-  exit 1
-fi
+echo "==> Checking Owner RBAC gates (unauthenticated must return 401)..."
+for owner_path in "/api/owner/notes" "/api/owner/study" "/api/owner/journal" "/api/owner/export"; do
+  OWNER_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${API_BASE}${owner_path}")"
+  if [[ "${OWNER_STATUS}" != "401" ]]; then
+    echo "ERROR: Expected 401 on ${owner_path}, got ${OWNER_STATUS}" >&2
+    exit 1
+  fi
+done
 
 echo "==> Waiting for Next.js web container..."
 for i in $(seq 1 30); do

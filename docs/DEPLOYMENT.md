@@ -1,84 +1,123 @@
-# Release Flow, Jenkins CI/CD & Hosting Guide
+# Release Flow, CI/CD, Verification & Recovery Guide
 
-TheLifeLibrary follows an **immutable artifact release pipeline**:
-1. **Build & Test (Jenkins):** Runs Maven integration tests (`Java 21 + EmbeddedPostgres`) and Next.js (`typecheck + build`) in parallel.
-2. **Build Docker Images:** Builds `ghcr.io/hkbharti/thelifelibrary-api:<git-sha>` and `ghcr.io/hkbharti/thelifelibrary-web:<git-sha>` (plus `:latest`).
-3. **Ephemeral Container Smoke Test:** Boots a fresh `postgres:16` + built `api` + built `web` stack via `docker-compose.smoke.yml` and runs `scripts/smoke-test-containers.sh` to verify Flyway migrations, `/actuator/health`, public APIs, search relevance (`cpu scheduling round robin`), the `401` Owner RBAC gate, and Next.js SSR pages.
-4. **Publish to GHCR:** Only if every test & container smoke check passes does Jenkins push both verified images to **GitHub Container Registry (`ghcr.io`)**.
-5. **Deploy to Render:** Jenkins triggers Render Deploy Hooks so Render runs the exact verified GHCR images — zero rebuilds on Render.
+TheLifeLibrary follows an **immutable artifact release pipeline** so production always runs the exact container images that passed smoke testing:
+
+1. **Build Docker Images:** Builds `ghcr.io/hkbharti/thelifelibrary-api:<git-sha12>` and `ghcr.io/hkbharti/thelifelibrary-web:<git-sha12>` (plus `:latest`).
+2. **Ephemeral 3-Container Smoke Test:** Boots fresh `postgres:16` + built `api` + built `web` containers via `docker-compose.smoke.yml` and executes `scripts/smoke-test-containers.sh` to verify Flyway migrations (`V1`–`V14`), `/actuator/health`, public APIs, search results, `401` Owner RBAC gates across all private endpoints, and Next.js SSR pages.
+3. **Publish Verified Images to GHCR:** Pushes both immutable `sha-<commit>` and `:latest` tags to **GitHub Container Registry (`ghcr.io`)** and prints exact image digests (`RepoDigests`).
+4. **Auto-Deploy to Render:** Triggers `RENDER_API_DEPLOY_HOOK` and `RENDER_WEB_DEPLOY_HOOK` so Render pulls the verified GHCR images without rebuilding.
+
+> **Single Canonical Release Runner:** `.github/workflows/release.yml` is the single production release runner on `main`. `Jenkinsfile` defaults to `RELEASE_ACTION=verify` (build + Maven/Next tests + smoke test only) so Jenkins never races GitHub Actions on Render deployments unless you manually choose `publish` or `deploy`.
 
 ---
 
-## Option 1: Jenkins (or GitHub Actions) → GHCR → Render (Recommended Release Flow)
+## 1. Hosted Production Setup (GitHub Actions → GHCR → Render)
 
-> **Single Canonical Release Runner:** `.github/workflows/release.yml` is the canonical production release pipeline on `main` — it builds, runs `scripts/smoke-test-containers.sh`, pushes immutable `sha-<short>` + `latest` images (logging exact GHCR digests), and triggers `RENDER_API_DEPLOY_HOOK` / `RENDER_WEB_DEPLOY_HOOK`. `Jenkinsfile` defaults to `RELEASE_ACTION=verify` (build + smoke test only) so Jenkins never races GitHub Actions on Render deployments unless you explicitly choose `publish` or `deploy`.
->
-> **Database Restore Rehearsal:** Run `bash scripts/rehearse-backup-restore.sh` to verify `pg_dump` → `pg_restore` round-trip integrity against an ephemeral `postgres:16` container with all Flyway migrations (`V1..V11`).
+### Required GitHub Repository Secrets
+Under **GitHub Repo → Settings → Secrets and variables → Actions**:
+- `RENDER_API_DEPLOY_HOOK` — Deploy Hook URL from Render `thelifelibrary-api` service
+- `RENDER_WEB_DEPLOY_HOOK` — Deploy Hook URL from Render `thelifelibrary-web` service
 
-### 1. Create GitHub Container Registry (GHCR) Token (for Jenkins)
-1. Go to GitHub → **Settings → Developer settings → Personal access tokens (Classic)** → Generate token with `write:packages` and `read:packages`.
-2. In **Jenkins → Manage Jenkins → Credentials**, add:
-   - **`ghcr-credentials`** (*Username with password*): username `hkbharti`, password `<your-github-pat>`.
+*(GHCR authentication inside GitHub Actions uses the built-in `GITHUB_TOKEN` with `packages: write`.)*
 
-### 2. Provision Services on Render
-You can import [`render.yaml`](../render.yaml) via **Render → New → Blueprint** or create the 3 resources manually:
-
+### Render Services (`render.yaml`)
 1. **PostgreSQL Database (`thelifelibrary-db`)**
-   - Copy its host/port/database into `HUB_DB_URL` using JDBC format:
-     `jdbc:postgresql://<render-db-host>:5432/hub?sslmode=require`
+   - JDBC URL format for `HUB_DB_URL`: `jdbc:postgresql://<render-db-host>:5432/hub?sslmode=require`
 2. **Web Service 1 — `thelifelibrary-api`**
-   - Source: **Existing Image** → `ghcr.io/hkbharti/thelifelibrary-api:latest`
+   - Source: **Existing Image** → `ghcr.io/hkbharti/thelifelibrary-api:latest` (or pin a specific `<git-sha12>` tag during rollback)
    - Health Check Path: `/actuator/health`
-   - Environment variables:
+   - Required Environment Variables:
      - `HUB_DB_URL`, `HUB_DB_USER`, `HUB_DB_PASSWORD`
-     - `HUB_WEB_URL=https://<your-web>.onrender.com`
+     - `HUB_WEB_URL=https://thelifelibrary-web.onrender.com`
      - `HUB_COOKIE_SECURE=true`
-     - `HUB_OWNER=<your-oidc-subject-uuid>`
+     - `HUB_TIMEZONE=Asia/Kolkata`
+     - `HUB_OWNER=<exact-oidc-sub>` (e.g., `auth0|...`)
      - `SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_HUB_ISSUER_URI`
      - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_CLIENT_ID`
      - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_CLIENT_SECRET`
      - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_SCOPE=openid,profile,email`
-     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_REDIRECT_URI=https://<your-web>.onrender.com/login/oauth2/code/hub`
+     - `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_HUB_REDIRECT_URI=https://thelifelibrary-web.onrender.com/login/oauth2/code/hub`
      - `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI`
 3. **Web Service 2 — `thelifelibrary-web`**
    - Source: **Existing Image** → `ghcr.io/hkbharti/thelifelibrary-web:latest`
-   - Environment variables:
-     - `HUB_API_URL=https://<your-api>.onrender.com`
-     - `HUB_WEB_URL=https://<your-web>.onrender.com`
-     - `NEXT_PUBLIC_HUB_API_URL=https://<your-api>.onrender.com`
+   - Required Environment Variables:
+     - `HUB_API_URL=https://thelifelibrary-api.onrender.com`
+     - `HUB_WEB_URL=https://thelifelibrary-web.onrender.com`
+     - `NEXT_PUBLIC_HUB_API_URL=https://thelifelibrary-api.onrender.com`
 
-*(If your GHCR packages are private, add your GHCR credentials under Render → Account Settings → Registry Credentials, or set both GHCR packages to Public in GitHub Packages.)*
+*(Ensure both GHCR packages are set to **Public** under GitHub Packages settings, or configure Render Registry Credentials.)*
 
-### 3. Wire Render Deploy Hooks into Jenkins
-1. On each Render service, open **Settings → Deploy Hook** and copy the URL.
-2. In **Jenkins → Manage Jenkins → Credentials**, add two **Secret text** credentials:
-   - **`render-api-deploy-hook`**
-   - **`render-web-deploy-hook`**
-3. Create a Jenkins **Pipeline** (or **Multibranch Pipeline**) pointing to `https://github.com/hkbharti/TheLifeLibrary.git` with Script Path `Jenkinsfile`.
+### OIDC / Auth0 / Keycloak Production Checklist
+- **Allowed Callback URL:** `https://thelifelibrary-web.onrender.com/login/oauth2/code/hub` (proxied first-party from Web to API so `HUBSESSION` is issued on the Web domain)
+- **Allowed Logout URL:** `https://thelifelibrary-web.onrender.com/login?signedOut=1`
+- **Allowed Web Origins:** `https://thelifelibrary-web.onrender.com`
+- **Owner Subject (`HUB_OWNER`):** Must exactly match the OIDC `sub` claim of your owner account; any other authenticated user receives `403 Forbidden` on `/api/owner/**`.
 
 ---
 
-## Option 2: Self-Hosted Single Linux VPS (Docker Compose + Caddy Auto-HTTPS)
+## 2. Optional Jenkins Pipeline & Self-Hosted Docker Compose
 
-If you prefer self-hosting on DigitalOcean, Hetzner, AWS EC2, or Oracle Free Tier:
+### Jenkins Credentials (only if using `RELEASE_ACTION=publish` or `deploy`)
+- **`ghcr-credentials`** (*Username with password*): GitHub username + Classic PAT with `write:packages, read:packages`
+- **`render-api-deploy-hook`** & **`render-web-deploy-hook`** (*Secret text*): Render Deploy Hook URLs
 
-1. Point DNS `A` records (`yourdomain.com`, `api.yourdomain.com`, optionally `id.yourdomain.com`) to your VPS IP.
-2. Clone the repo to `/opt/thelifelibrary`, copy `.env.example` to `.env`, and fill in secrets.
+### Self-Hosted Linux VPS (Docker Compose + Caddy Auto-HTTPS)
+1. Point DNS `A` records (`yourdomain.com`, `api.yourdomain.com`) to your VPS IP.
+2. Clone the repo to `/opt/thelifelibrary`, copy `.env.example` to `.env`, and set production secrets.
 3. Run:
    ```bash
    chmod +x scripts/deploy.sh scripts/backup-db.sh
    ./scripts/deploy.sh
    ```
-   *(Add `COMPOSE_PROFILES_ARGS="--profile auth"` to also run self-hosted Keycloak.)*
-4. Schedule daily PostgreSQL backups:
+   *(Pass `COMPOSE_PROFILES_ARGS="--profile auth"` to include self-hosted Keycloak.)*
+4. Schedule daily PostgreSQL dumps:
    ```bash
    (crontab -l 2>/dev/null; echo "0 3 * * * cd /opt/thelifelibrary && ./scripts/backup-db.sh >> /var/log/thelifelibrary-backup.log 2>&1") | crontab -
    ```
 
 ---
 
-## OIDC / Auth0 / Keycloak Production Checklist
-- **Allowed Callback / Redirect URI:** `https://<web-domain>/login/oauth2/code/hub` (proxied first-party to `thelifelibrary-api` so `HUBSESSION` stays first-party on the web origin)
-- **Allowed Logout / Post Logout Redirect URI:** `https://<web-domain>/login?signedOut=1`
-- **Allowed Web Origins:** `https://<web-domain>`
-- Copy your owner user's exact OIDC subject (`sub` — in Auth0, the **User ID** such as `auth0|...`) into `HUB_OWNER` so only your account passes `OwnerSecurity`.
+## 3. Verifying Sign-In, Migrations & CI Checks
+
+### Pre-Release Automated Verification
+- **Backend + Flyway:** Run Maven tests (`mvn -f api/pom.xml test`) to execute all Flyway migrations (`V1`–`V14`) on a clean `EmbeddedPostgres` instance and verify `OwnerOAuthProxyFlowTest`, `BooksAndHabitsTest`, `JournalAndStudyTest`, `ProjectApiTest`, `SearchTest`, and `VaultTest`.
+- **Container Smoke Test:** Run `bash scripts/smoke-test-containers.sh` against locally built images to verify:
+  - API `/actuator/health` is `UP` and Flyway seed rows load cleanly.
+  - Public routes (`/`, `/projects`, `/books`, `/habits`, `/login`, `/search?q=java`, `/resume`, `/sitemap.xml`) return `200`.
+  - `/api/health` returns `{"ready":true}`.
+  - Anonymous requests to `/api/owner/notes`, `/api/owner/journal`, `/api/owner/study`, and `/api/owner/export` return `401` on both API and Web proxy.
+- **Post-Deploy Sign-In Verification:**
+  1. Open `https://thelifelibrary-web.onrender.com/login` and wait for the health pill to report API ready.
+  2. Sign in with the Owner Auth0 account; confirm redirect back to `/` with `ADMIN` badge visible.
+  3. Create/edit an entry or click **Backup JSON** (`/api/owner/export`) to confirm `HUBSESSION` + CSRF round-trip works end-to-end.
+  4. Sign out via **Logout** and verify `/api/owner/export` returns `401` with `SESSION_EXPIRED`.
+
+### Database Backup & Restore Rehearsal
+Run the automated restore rehearsal before major schema migrations:
+```bash
+bash scripts/rehearse-backup-restore.sh
+```
+This boots an ephemeral `postgres:16` container, applies all Flyway migrations, runs `pg_dump`, restores into a fresh database with `pg_restore`, and validates row counts.
+
+---
+
+## 4. Recovery from a Failed Release
+
+### Scenario A: Bad Application Image (No Destructive DB Change)
+Because every GitHub Actions release pushes an immutable 12-character SHA tag (`ghcr.io/hkbharti/thelifelibrary-api:<sha12>` and `thelifelibrary-web:<sha12>`):
+1. Open the last passing run in **GitHub Actions → Release Docker Images (GHCR + Render)** and copy its `<sha12>` tag from the **"Push verified images to GHCR"** step log.
+2. In Render, open `thelifelibrary-api` (and/or `thelifelibrary-web`) → **Settings → Image URL**, temporarily change `:latest` to `:<last-good-sha12>`, and click **Save & Deploy**.
+3. Verify `/actuator/health` returns `UP` and `/login` + public pages return `200`.
+4. Revert the offending commit on `main` (`git revert <bad-sha> && git push origin main`) so `:latest` is restored to a clean build, then switch Render back to `:latest`.
+
+### Scenario B: Failed Flyway Migration
+Flyway executes each PostgreSQL migration inside a transaction, so a syntax or constraint error rolls back automatically and leaves `flyway_schema_history` clean.
+1. Inspect the exact error in Render `thelifelibrary-api` deploy logs.
+2. Pin Render API back to the previous `:<last-good-sha12>` image immediately so production traffic recovers.
+3. If an incomplete migration row was recorded (`success = false` in `flyway_schema_history`), inspect the database, roll back partial DDL manually, delete the failed row (or run Flyway repair), and ship a corrected forward migration.
+4. Always follow **Expand-and-Contract** for schema changes (add nullable columns first, backfill, drop old columns only in a later release) so rolling back the application image never breaks against a newer schema.
+
+### Scenario C: Data Corruption / Accidental Deletion
+1. Put the API into read-only / maintenance mode or pause writes.
+2. Restore from the latest Render automated snapshot or VPS `pg_dump` archive (`scripts/backup-db.sh`), or re-import personal data from your downloaded Owner JSON backup (`/api/owner/export`).
+3. Verify row counts across `project_item`, `vault_note`, `study_note`, `book_item`, `habit_track`, and `journal_entry`, then re-enable traffic and confirm `/actuator/health` and Owner sign-in.
