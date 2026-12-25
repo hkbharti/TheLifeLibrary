@@ -1,4 +1,4 @@
-﻿# TheLifeLibrary — Project Handoff
+# TheLifeLibrary — Project Handoff
 
 Use this document as the current operational baseline when continuing work on TheLifeLibrary (`https://github.com/hkbharti/TheLifeLibrary`, branch `main`). Treat the live source code and this handoff as the source of truth rather than early prototype drafts.
 
