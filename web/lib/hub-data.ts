@@ -30,6 +30,24 @@ export type BookChapter = {
   linkedProjectSlug?: string | null;
 };
 
+export type BookQuote = {
+  quote: string;
+  context?: string;
+};
+
+export type BookActionStep = {
+  step: string;
+  title: string;
+  action: string;
+  cadence?: string;
+};
+
+export type BookVocab = {
+  term: string;
+  meaning: string;
+  example?: string;
+};
+
 export type BookSession = {
   id: number;
   sessionDate: string;
@@ -56,6 +74,9 @@ export type BookItem = {
   chapters: BookChapter[];
   sessions?: BookSession[];
   linkedDsaIds: string[];
+  importantQuotes?: BookQuote[];
+  lifeImplementation?: BookActionStep[];
+  keyVocabulary?: BookVocab[];
 };
 
 export type HabitTrackingType = 'duration' | 'check' | 'quit' | 'count';

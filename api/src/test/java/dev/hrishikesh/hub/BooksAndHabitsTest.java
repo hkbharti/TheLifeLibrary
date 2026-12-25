@@ -58,10 +58,23 @@ class BooksAndHabitsTest {
             assertEquals(200, pubBooks.statusCode());
             assertTrue(pubBooks.body().contains("Designing Data-Intensive Applications"));
             assertFalse(pubBooks.body().contains("LSM-Trees vs B-Trees"));
+            // V22 completed self-help books & structured overview sections are seeded and returned
+            assertTrue(pubBooks.body().contains("Eat That Frog!"));
+            assertTrue(pubBooks.body().contains("The Miracle Morning"));
+            assertTrue(pubBooks.body().contains("The Millionaire Fastlane"));
+            assertTrue(pubBooks.body().contains("Atomic Habits"));
+            assertTrue(pubBooks.body().contains("importantQuotes"));
+            assertTrue(pubBooks.body().contains("lifeImplementation"));
+            assertTrue(pubBooks.body().contains("keyVocabulary"));
+            assertTrue(pubBooks.body().contains("Life S.A.V.E.R.S."));
+            assertTrue(pubBooks.body().contains("C.E.N.T.S. Commandments"));
+            assertTrue(pubBooks.body().contains("Plateau of Latent Potential"));
 
             var ownerBooks = request(client, "GET", root + "/api/owner/books", "owner-sub", null);
             assertEquals(200, ownerBooks.statusCode());
             assertTrue(ownerBooks.body().contains("LSM-Trees vs B-Trees"));
+            assertTrue(ownerBooks.body().contains("Ch. 21 — Single Handle Every Task"));
+            assertTrue(ownerBooks.body().contains("Ch. 20 — The Downside of Creating Good Habits"));
 
             // 2. Visitor cannot create books or habits
             String newBookJson = """

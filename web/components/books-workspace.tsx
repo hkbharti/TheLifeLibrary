@@ -232,6 +232,35 @@ export default function BooksWorkspace({
                   <span className="text-[10px] uppercase tracking-wider text-brand">Core Takeaway:</span>
                   <p className="mt-0.5 text-ink/90">{book.publicTakeaway}</p>
                 </div>
+
+                {/* Complete Overview section counts */}
+                {((book.chapterCount ?? book.chapters.length) > 0 ||
+                  (book.importantQuotes?.length ?? 0) > 0 ||
+                  (book.lifeImplementation?.length ?? 0) > 0 ||
+                  (book.keyVocabulary?.length ?? 0) > 0) && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
+                    {(book.chapterCount ?? book.chapters.length) > 0 && (
+                      <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5">
+                        {book.chapterCount ?? book.chapters.length} Chapters
+                      </span>
+                    )}
+                    {(book.importantQuotes?.length ?? 0) > 0 && (
+                      <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5">
+                        {book.importantQuotes!.length} Quotes
+                      </span>
+                    )}
+                    {(book.lifeImplementation?.length ?? 0) > 0 && (
+                      <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5">
+                        {book.lifeImplementation!.length} Life Steps
+                      </span>
+                    )}
+                    {(book.keyVocabulary?.length ?? 0) > 0 && (
+                      <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5">
+                        {book.keyVocabulary!.length} Key Terms
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3.5">
@@ -243,7 +272,7 @@ export default function BooksWorkspace({
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
                     >
                       <FileText className="h-3.5 w-3.5" />
-                      Takeaways ({book.chapters.length}) &amp; Journal
+                      Complete Overview ({book.chapters.length} Ch.)
                     </button>
                     <div className="flex items-center gap-2">
                       {!isDone ? (
@@ -310,7 +339,7 @@ export default function BooksWorkspace({
                       className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-ink"
                     >
                       <Eye className="h-3.5 w-3.5 text-brand" />
-                      View Public Summary
+                      View Book Overview
                     </button>
                     <span className="inline-flex items-center gap-1 rounded-md border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10px] font-medium text-progress">
                       <Lock className="h-3 w-3" />

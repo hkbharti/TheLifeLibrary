@@ -10,17 +10,42 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class BookController {
     private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
     private static final List<String> ALLOWED_STATUS = List.of("Reading", "Completed", "Queued");
+    private static final TypeReference<List<BookQuoteDto>> QUOTES_TYPE = new TypeReference<>() {};
+    private static final TypeReference<List<BookActionStepDto>> ACTIONS_TYPE = new TypeReference<>() {};
+    private static final TypeReference<List<BookVocabDto>> VOCAB_TYPE = new TypeReference<>() {};
 
     private final JdbcClient jdbc;
+    private final ObjectMapper mapper;
 
-    public BookController(JdbcClient jdbc) {
+    public BookController(JdbcClient jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
+        this.mapper = mapper;
     }
+
+    public record BookQuoteDto(
+        String quote,
+        String context
+    ) {}
+
+    public record BookActionStepDto(
+        String step,
+        String title,
+        String action,
+        String cadence
+    ) {}
+
+    public record BookVocabDto(
+        String term,
+        String meaning,
+        String example
+    ) {}
 
     public record BookRow(
         long id,
@@ -35,7 +60,10 @@ public class BookController {
         String accentColor,
         String publicTakeaway,
         String quote,
-        LocalDate completedAt
+        LocalDate completedAt,
+        String importantQuotes,
+        String lifeImplementation,
+        String keyVocabulary
     ) {}
 
     public record ChapterRow(
@@ -89,7 +117,10 @@ public class BookController {
         int chapterCount,
         List<BookChapterDto> chapters,
         List<BookSessionDto> sessions,
-        List<String> linkedDsaIds
+        List<String> linkedDsaIds,
+        List<BookQuoteDto> importantQuotes,
+        List<BookActionStepDto> lifeImplementation,
+        List<BookVocabDto> keyVocabulary
     ) {}
 
     public record BookRequest(
@@ -148,7 +179,8 @@ public class BookController {
                 )
                 RETURNING id, slug, title, author, category, status,
                           current_page, total_pages, rating, accent_color,
-                          public_takeaway, quote, completed_at
+                          public_takeaway, quote, completed_at,
+                          important_quotes, life_implementation, key_vocabulary
                 """)
                 .param("slug", v.slug)
                 .param("title", v.title)
@@ -195,7 +227,8 @@ public class BookController {
                 WHERE id = :id
                 RETURNING id, slug, title, author, category, status,
                           current_page, total_pages, rating, accent_color,
-                          public_takeaway, quote, completed_at
+                          public_takeaway, quote, completed_at,
+                          important_quotes, life_implementation, key_vocabulary
                 """)
                 .param("id", id)
                 .param("slug", v.slug)
@@ -308,7 +341,8 @@ public class BookController {
         BookRow existing = jdbc.sql("""
             SELECT id, slug, title, author, category, status,
                    current_page, total_pages, rating, accent_color,
-                   public_takeaway, quote, completed_at
+                   public_takeaway, quote, completed_at,
+                   important_quotes, life_implementation, key_vocabulary
             FROM book_item WHERE id = :id
             FOR UPDATE
             """)
@@ -343,7 +377,8 @@ public class BookController {
             WHERE id = :id
             RETURNING id, slug, title, author, category, status,
                       current_page, total_pages, rating, accent_color,
-                      public_takeaway, quote, completed_at
+                      public_takeaway, quote, completed_at,
+                      important_quotes, life_implementation, key_vocabulary
             """)
             .param("id", existing.id())
             .param("currentPage", nextPages)
@@ -361,7 +396,8 @@ public class BookController {
         BookRow existing = jdbc.sql("""
             SELECT id, slug, title, author, category, status,
                    current_page, total_pages, rating, accent_color,
-                   public_takeaway, quote, completed_at
+                   public_takeaway, quote, completed_at,
+                   important_quotes, life_implementation, key_vocabulary
             FROM book_item WHERE id = :id
             FOR UPDATE
             """)
@@ -401,7 +437,8 @@ public class BookController {
             WHERE id = :id
             RETURNING id, slug, title, author, category, status,
                       current_page, total_pages, rating, accent_color,
-                      public_takeaway, quote, completed_at
+                      public_takeaway, quote, completed_at,
+                      important_quotes, life_implementation, key_vocabulary
             """)
             .param("id", existing.id())
             .param("currentPage", nextPages)
@@ -428,7 +465,8 @@ public class BookController {
         List<BookRow> rows = jdbc.sql("""
             SELECT id, slug, title, author, category, status,
                    current_page, total_pages, rating, accent_color,
-                   public_takeaway, quote, completed_at
+                   public_takeaway, quote, completed_at,
+                   important_quotes, life_implementation, key_vocabulary
             FROM book_item
             ORDER BY id ASC
             """).query(BookRow.class).list();
@@ -506,8 +544,23 @@ public class BookController {
             chapters.size(),
             includePrivate ? chapters : List.of(),
             includePrivate ? sessions : List.of(),
-            List.of()
+            List.of(),
+            parseJsonList(r.importantQuotes(), QUOTES_TYPE),
+            parseJsonList(r.lifeImplementation(), ACTIONS_TYPE),
+            parseJsonList(r.keyVocabulary(), VOCAB_TYPE)
         );
+    }
+
+    private <T> List<T> parseJsonList(String raw, TypeReference<List<T>> typeRef) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<T> parsed = mapper.readValue(raw, typeRef);
+            return parsed != null ? parsed : List.of();
+        } catch (Exception ex) {
+            return List.of();
+        }
     }
 
     private record ValidatedBook(
