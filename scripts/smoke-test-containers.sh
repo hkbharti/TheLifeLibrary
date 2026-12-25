@@ -78,7 +78,7 @@ for i in $(seq 1 30); do
 done
 
 echo "==> Checking Next.js SSR pages & first-party proxy routes..."
-for path in "/" "/projects" "/books" "/habits" "/login" "/search?q=java" "/resume" "/sitemap.xml"; do
+for path in "/" "/projects" "/books" "/habits" "/login" "/search?q=java" "/resume" "/sitemap.xml" "/manifest.webmanifest"; do
   STATUS="$(curl -fsS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 2 --retry-all-errors "${WEB_BASE}${path}")"
   if [[ "${STATUS}" != "200" ]]; then
     echo "ERROR: Expected 200 for ${WEB_BASE}${path}, got ${STATUS}" >&2
