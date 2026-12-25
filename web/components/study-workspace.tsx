@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import {
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   FileCode2,
@@ -15,6 +17,7 @@ import {
   Plus,
   Printer,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -74,10 +77,12 @@ export default function StudyWorkspace({
   const [statusFilter, setStatusFilter] = useState<'all' | StudyNoteStatus>('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | StudyNoteDifficulty>('all');
   const [tagFilter, setTagFilter] = useState<string>('all');
+  const [important50Only, setImportant50Only] = useState(false);
   const [dueOnly, setDueOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [quizMode, setQuizMode] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
+  const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [busyStatusId, setBusyStatusId] = useState<number | null>(null);
 
@@ -157,6 +162,16 @@ export default function StudyWorkspace({
       .map(([tag, count]) => ({ tag, count }));
   }, [notes, selectedTopic]);
 
+  const hasImportant50InTopic = useMemo(
+    () =>
+      notes.some(
+        (n) =>
+          (selectedTopic === 'All' || n.topic === selectedTopic) &&
+          n.tags.some((t) => t.trim().toLowerCase() === 'important-50')
+      ),
+    [notes, selectedTopic]
+  );
+
   const visibleNotes = useMemo(() => {
     const q = query.trim().toLowerCase();
     return notes
@@ -165,6 +180,7 @@ export default function StudyWorkspace({
         if (kindFilter !== 'all' && n.kind !== kindFilter) return false;
         if (statusFilter !== 'all' && n.status !== statusFilter) return false;
         if (difficultyFilter !== 'all' && n.difficulty !== difficultyFilter) return false;
+        if (important50Only && !n.tags.some((t) => t.trim().toLowerCase() === 'important-50')) return false;
         if (tagFilter !== 'all' && !n.tags.some((t) => t.trim().toLowerCase() === tagFilter)) return false;
         if (dueOnly && !isDueToday(n)) return false;
         if (!q) return true;
@@ -172,12 +188,15 @@ export default function StudyWorkspace({
         return hay.includes(q);
       })
       .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  }, [notes, selectedTopic, kindFilter, statusFilter, difficultyFilter, tagFilter, dueOnly, query, todayIso]);
+  }, [notes, selectedTopic, kindFilter, statusFilter, difficultyFilter, important50Only, tagFilter, dueOnly, query, todayIso]);
+
+  const allExpanded = visibleNotes.length > 0 && visibleNotes.every((n) => Boolean(expandedIds[n.id]));
 
   const hasActiveFilters =
     kindFilter !== 'all' ||
     statusFilter !== 'all' ||
     difficultyFilter !== 'all' ||
+    important50Only ||
     tagFilter !== 'all' ||
     dueOnly ||
     query.trim().length > 0;
@@ -426,6 +445,7 @@ export default function StudyWorkspace({
               onClick={() => {
                 setSelectedTopic('All');
                 setTagFilter('all');
+                setImportant50Only(false);
               }}
               className={`text-[11px] font-semibold ${
                 selectedTopic === 'All' ? 'text-brand underline' : 'text-muted hover:text-ink'
@@ -446,6 +466,7 @@ export default function StudyWorkspace({
                   onClick={() => {
                     setSelectedTopic(t.name);
                     setTagFilter('all');
+                    setImportant50Only(false);
                   }}
                   className={`min-w-[170px] shrink-0 rounded-xl border p-3 text-left transition lg:min-w-0 lg:w-full ${
                     active
@@ -534,6 +555,21 @@ export default function StudyWorkspace({
                     {label}
                   </button>
                 ))}
+                {hasImportant50InTopic && (
+                  <button
+                    type="button"
+                    onClick={() => setImportant50Only((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      important50Only
+                        ? 'border border-progress bg-progress text-obsidian'
+                        : 'border border-progress/40 bg-progress/10 text-progress hover:bg-progress/20'
+                    }`}
+                    title="Filter to all 50 Advanced SQL 50 interview questions with code & explanations"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Important 50 SQL
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -569,6 +605,24 @@ export default function StudyWorkspace({
                   <option value="Reviewing">Reviewing</option>
                   <option value="Mastered">Mastered</option>
                 </select>
+                {visibleNotes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (allExpanded) {
+                        setExpandedIds({});
+                      } else {
+                        const next: Record<number, boolean> = {};
+                        for (const n of visibleNotes) next[n.id] = true;
+                        setExpandedIds(next);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-2.5 py-1.5 text-[11px] font-medium text-ink transition hover:border-brand/50 hover:text-brand"
+                  >
+                    {allExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    {allExpanded ? 'Collapse All' : 'Expand All'}
+                  </button>
+                )}
                 {hasActiveFilters && (
                   <button
                     type="button"
@@ -576,6 +630,7 @@ export default function StudyWorkspace({
                       setKindFilter('all');
                       setStatusFilter('all');
                       setDifficultyFilter('all');
+                      setImportant50Only(false);
                       setTagFilter('all');
                       setDueOnly(false);
                       setQuery('');
@@ -629,15 +684,32 @@ export default function StudyWorkspace({
               <p className="mt-1 text-xs text-muted">Add a concept, cheat sheet, or interview Q&amp;A to build out this topic.</p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {visibleNotes.map((note) => {
                 const meta = KIND_META[note.kind] ?? KIND_META.concept;
+                const isExpanded = Boolean(expandedIds[note.id]);
                 const hideAnswer = quizMode && note.kind === 'interview' && !revealedIds[note.id];
+                const toggleExpand = () =>
+                  setExpandedIds((prev) => ({ ...prev, [note.id]: !prev[note.id] }));
 
                 return (
-                  <article key={note.id} className="rounded-2xl border border-hairline bg-surface p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline/70 pb-3.5">
-                      <div className="min-w-0 flex-1">
+                  <article
+                    key={note.id}
+                    className={`rounded-2xl border bg-surface transition ${
+                      isExpanded ? 'border-brand/45 p-5' : 'border-hairline p-4 hover:border-brand/40'
+                    }`}
+                  >
+                    <div
+                      className={`flex flex-wrap items-start justify-between gap-3 ${
+                        isExpanded ? 'border-b border-hairline/70 pb-3.5' : ''
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={toggleExpand}
+                        aria-expanded={isExpanded}
+                        className="group min-w-0 flex-1 text-left"
+                      >
                         <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
                           <span className={`rounded-md border px-2 py-0.5 font-semibold ${meta.badgeClass}`}>
                             {meta.short}
@@ -650,12 +722,32 @@ export default function StudyWorkspace({
                           <span className="rounded-md border border-hairline bg-obsidian px-2 py-0.5 text-muted">
                             {note.difficulty}
                           </span>
+                          {note.tags.some((t) => t.trim().toLowerCase() === 'important-50') && (
+                            <span className="rounded-md border border-progress/35 bg-progress/10 px-2 py-0.5 font-semibold text-progress">
+                              Important 50
+                            </span>
+                          )}
                         </div>
-                        <h3 className="mt-2 font-display text-base font-bold text-ink">{note.title}</h3>
-                        {note.summary && <p className="mt-1 text-xs text-muted">{note.summary}</p>}
-                      </div>
+                        <h3 className="mt-1.5 font-display text-sm font-bold text-ink transition group-hover:text-brand sm:text-base">
+                          {note.title}
+                        </h3>
+                        {note.summary && <p className="mt-1 text-xs text-muted line-clamp-2">{note.summary}</p>}
+                      </button>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={toggleExpand}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            isExpanded
+                              ? 'border-brand/40 bg-brand/15 text-brand'
+                              : 'border-hairline bg-obsidian text-ink hover:border-brand/50 hover:text-brand'
+                          }`}
+                        >
+                          {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                          {isExpanded ? 'Hide' : 'View Notes'}
+                        </button>
+
                         <button
                           type="button"
                           disabled={busyStatusId === note.id || apiUnavailable}
@@ -718,7 +810,7 @@ export default function StudyWorkspace({
                       </div>
                     </div>
 
-                    <div className="mt-4">
+                    <div className={`${isExpanded ? 'mt-4 block' : 'hidden print:block print:mt-4'}`}>
                       {hideAnswer ? (
                         <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-progress/40 bg-obsidian p-6 text-center">
                           <p className="text-xs text-muted">
@@ -749,7 +841,8 @@ export default function StudyWorkspace({
                       )}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline/70 pt-3 print:hidden">
+                    {isExpanded && (
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline/70 pt-3 print:hidden">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {note.tags.map((tag) => (
                           <span
@@ -797,7 +890,8 @@ export default function StudyWorkspace({
                           </button>
                         </div>
                       )}
-                    </div>
+                      </div>
+                    )}
                   </article>
                 );
               })}

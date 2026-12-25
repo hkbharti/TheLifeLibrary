@@ -544,17 +544,21 @@ public class SearchController {
                   """
                 : "0::double precision AS ft_rank";
 
+            String topicClause = !topicFilter.isEmpty() ? "AND LOWER(topic) LIKE :topicLike ESCAPE '\\'\n" : "";
+            String tagClause = !tagFilter.isEmpty() ? "AND LOWER(tags) LIKE :tagLike ESCAPE '\\'\n" : "";
             String sql = """
                 SELECT id, topic, kind, title, summary, content, tags, updated_at AS record_ts,
                        """ + rankExpr + "\n" + """
                 FROM study_note
                 WHERE TRUE
-                """ + dateClause + "\n" + textClause + """
+                """ + dateClause + "\n" + topicClause + tagClause + textClause + """
                 ORDER BY updated_at DESC, id DESC
                 LIMIT 30
                 """;
             var stmt = jdbc.sql(sql);
             if (hasTextQuery) stmt = stmt.param("q", like).param("rawQ", query);
+            if (!topicFilter.isEmpty()) stmt = stmt.param("topicLike", "%" + escapeLike(topicFilter.toLowerCase()) + "%");
+            if (!tagFilter.isEmpty()) stmt = stmt.param("tagLike", "%" + escapeLike(tagFilter.toLowerCase()) + "%");
             if (fromTs != null) stmt = stmt.param("fromTs", fromTs);
             if (toTsExclusive != null) stmt = stmt.param("toTs", toTsExclusive);
 
