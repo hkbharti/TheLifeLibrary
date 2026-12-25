@@ -683,77 +683,82 @@ export function generateHeatmapData(anchorIsoDate = '2026-12-14'): HeatmapDay[] 
 
 export const ARCH_NODE_SPECS = {
   client: {
-    title: '01 // Client Layer — Next.js 16 (App Router) [LIVE]',
-    badge: 'LIVE • SSR • TypeScript • Role-Aware UI',
-    endpoint: 'http://127.0.0.1:3000/*',
-    latency: 'Server-rendered on demand',
+    title: '01 // Client & PWA Layer — Next.js 16 (App Router) [LIVE]',
+    badge: 'LIVE • SSR • PWA • First-Party OIDC Proxy',
+    endpoint: 'https://thelifelibrary-web.onrender.com/*',
+    latency: 'Route-Scoped SSR + 60s Public Cache',
     summary:
-      'App Router frontend serving public overview pages for visitors, while unlocking the full DSA workbench, Bookshelf, Habits, and PostgreSQL Project CRUD when a Keycloak OIDC session is active.',
+      'Installable Next.js 16 / React 19 PWA with route-scoped SSR, accessible feature-split dialogs, Vault autosave + revision diff viewer, and a unified first-party OIDC/API proxy (/oauth2/*, /login/oauth2/*, /api/owner/*) with timeouts and session-expiry handling.',
   },
   backend: {
-    title: '02 // API Gateway & Core Backend — Java 21 + Spring Boot 4 [LIVE]',
-    badge: 'LIVE • Spring Security OIDC/JWT • JDBC + Flyway',
+    title: '02 // Core API & Security — Java 21 + Spring Boot 4 [LIVE]',
+    badge: 'LIVE • Auth0 OIDC/JWT • Gzip • Transactional JDBC',
     endpoint: '/api/public/** & /api/owner/**',
-    latency: 'Spring MVC + PostgreSQL JDBC',
+    latency: 'Gzip JSON • Flat 2-Query Habits • FOR UPDATE Locks',
     summary:
-      'Modular monolith enforcing Dual-Tier Spring Security: public routes return published projections at the SQL query level, while Owner routes verify the configured Keycloak subject and CSRF tokens.',
-  },
-  ml: {
-    title: '03 // ML Inference Service — Python FastAPI + ONNX [PLANNED]',
-    badge: 'PLANNED • all-MiniLM-L6-v2 • 384-Dim Embeddings',
-    endpoint: 'Roadmap: POST /embed',
-    latency: 'Planned roadmap milestone',
-    summary:
-      'Planned Python FastAPI sidecar running quantized sentence-transformers/all-MiniLM-L6-v2 via ONNX Runtime with keyword fallback when inference is unavailable.',
+      'Modular Java 21 monolith enforcing Dual-Tier Spring Security (first-party HUBSESSION + CSRF + JWT). Features transactional SELECT ... FOR UPDATE book progress, Vault version optimistic locking (409 Conflict), read-time timezone-aware habit streaks, Weekly Review aggregation, and JSON + Markdown/CSV ZIP workspace exports.',
   },
   data: {
-    title: '04 // Data Layer — PostgreSQL 16 [LIVE] • pgvector & Redis [PLANNED]',
-    badge: 'PostgreSQL 16 LIVE • pgvector/Redis PLANNED',
-    endpoint: 'JDBC HikariCP • Flyway V1–V2',
-    latency: 'Transactional SQL + In-Memory GitHub Cache',
+    title: '03 // Data & Search Layer — PostgreSQL 16 + Flyway V1–V15 [LIVE]',
+    badge: 'LIVE • 15 Flyway Migrations • 7 GIN FTS Indexes',
+    endpoint: 'JDBC HikariCP • Flyway V1–V15 • websearch_to_tsquery',
+    latency: 'Sub-5ms GIN FTS • 100% Hit@3 Technical Benchmark',
     summary:
-      'PostgreSQL 16 with Flyway migrations persists vault notes and projects today, while Spring caches GitHub snapshots in memory. pgvector HNSW indexing and Redis caching are planned future milestones.',
+      'Managed PostgreSQL 16 schema managed strictly via forward-only Flyway migrations (V1–V15) across Projects, Vault Notes + Revisions, Study Hub (spaced repetition), Books + Reading Sessions, Flexible Habits, and Journal. Indexed with 7 GIN to_tsvector indexes and validated via pg_dump/pg_restore rehearsals.',
+  },
+  cicd: {
+    title: '04 // Immutable CI/CD & Cloud Hosting — GHCR + Render [LIVE]',
+    badge: 'LIVE • GitHub Actions • 3-Container Smoke Test • GHCR',
+    endpoint: 'GitHub Actions -> GHCR (SHA tags) -> Render Deploy Hooks',
+    latency: 'Zero-Rebuild Deploy • EmbeddedPostgres CI Suite',
+    summary:
+      'Immutable artifact release pipeline: builds multi-stage non-root Docker images, runs an ephemeral 3-container smoke test (Postgres + API + Web verifying health, FTS, PWA manifest, and 401 RBAC gates), publishes SHA-tagged images to GHCR, and auto-triggers Render deploy hooks (with Jenkins verify gate).',
   },
 } as const;
 
 export const ASCII_BLUEPRINT_COMPACT = `+---------------------------------------------------------------+
-|                CLIENT LAYER (Next.js 16) [LIVE]               |
-|   [Public Overview (Guest)]         [Owner Workspace + OIDC]  |
+|        01 // CLIENT & PWA (Next.js 16 + React 19) [LIVE]      |
+|  [Public Portfolio (60s Cache)]  [Owner Mode + 1st-Party OIDC]|
 +-------------------------------+-------------------------------+
-                                | HTTP / REST + HttpOnly Session
+                                | First-Party Proxy + Gzip JSON
                                 v
 +---------------------------------------------------------------+
-|           API CORE (Java 21 / Spring Boot 4) [LIVE]           |
-|  [Keycloak OIDC RBAC] [Projects & Vault API] [GitHub Cache]   |
+|        02 // CORE API (Java 21 / Spring Boot 4) [LIVE]        |
+|  [Auth0 OIDC/CSRF] [FOR UPDATE & Optimistic Locks] [ZIP/JSON] |
 +---------------+-------------------------------+---------------+
-                | [PLANNED]                     | JDBC + Flyway
+                | Flyway V1-V15 + GIN FTS       | GitHub Actions
                 v                               v
 +-------------------------------+   +---------------------------+
-| ML SERVICE (FastAPI) [PLANNED]|   | POSTGRESQL 16 [LIVE]      |
-| all-MiniLM-L6-v2 ONNX         |   | vault_note, project_item  |
-+-------------------------------+   | pgvector HNSW [PLANNED]   |
-                                    +---------------------------+`;
+| 03 // POSTGRESQL 16 [LIVE]    |   | 04 // CI/CD [LIVE]        |
+| 10 Tables • 7 GIN FTS Indexes |   | Smoke Test -> GHCR ->     |
+| Backup/Restore Rehearsed      |   | Render Auto-Deploy        |
++-------------------------------+   +---------------------------+`;
 
 export const ASCII_BLUEPRINT_FULL = `+-----------------------------------------------------------------------------+
-|                     01 // CLIENT LAYER (Next.js 16) [LIVE]                  |
-|   [Public Portfolio (ROLE_GUEST)]         [Owner Workspace (ROLE_ADMIN)]    |
+|            01 // CLIENT & PWA LAYER (Next.js 16 / React 19) [LIVE]          |
+|  [Public Portfolio (60s Cache)]   [Owner Workspace + First-Party OIDC Proxy]|
+|  [PWA Manifest • Accessible Modals • Cmd+K Search • Vault Autosave & Diff]  |
 +--------------------------------------+--------------------------------------+
-                                       | HTTP / REST JSON + HttpOnly Session
+                                       | HTTPS • First-Party HUBSESSION + CSRF
+                                       | Shared owner-proxy.ts (Timeout + Gzip)
                                        v
 +-----------------------------------------------------------------------------+
-|          02 // API GATEWAY & CORE BACKEND (Spring Boot 4) [LIVE]            |
-|  +------------------------+  +---------------------+  +------------------+  |
-|  | Spring Security OIDC   |  | Domain Controllers  |  | GitHub Snapshot  |  |
-|  | Public DTO / Owner CSRF|  | Projects | Vault    |  | In-Memory Cache  |  |
-|  +------------------------+  +----------+----------+  +--------+---------+  |
-+-----------------------------------------|----------------------|------------+
-                      +-------------------+                      |
-                      | [PLANNED] Circuit-Breaker Bridge         | JDBC + Flyway
-                      v                                          v
+|            02 // CORE BACKEND API (Java 21 / Spring Boot 4) [LIVE]          |
+|  +-------------------------+  +----------------------+  +----------------+  |
+|  | Auth0 / OIDC + JWT RBAC |  | Transactional JDBC   |  | Weekly Review  |  |
+|  | Strict /api/owner/**    |  | FOR UPDATE Books     |  | Spaced Rep.    |  |
+|  | 401/403 SQL Isolation   |  | Optimistic Vault v++ |  | JSON & ZIP Out |  |
+|  +-------------------------+  +----------+-----------+  +--------+-------+  |
++------------------------------------------|-----------------------|----------+
+                      +--------------------+                       |
+                      | HikariCP • Flyway V1-V15                   | Immutable
+                      v                                            v Release
 +-----------------------------------------+    +------------------------------+
-|    03 // ML INFERENCE [PLANNED]         |    | 04 // POSTGRESQL 16 [LIVE]   |
-|    Python FastAPI + ONNX Runtime        |    | - vault_note, project_item   |
-|    all-MiniLM-L6-v2 (384-dim)           |    | - pgvector + Redis [PLANNED] |
+| 03 // POSTGRESQL 16 & SEARCH [LIVE]     |    | 04 // CI/CD & HOSTING [LIVE] |
+| - 10 relational tables (V1-V15)         |    | - Multi-stage non-root Docker|
+| - 7 GIN to_tsvector FTS indexes         |    | - 3-container smoke test     |
+| - 100% Hit@3 lexical relevance suite    |    | - SHA-tagged GHCR -> Render  |
+| - pg_dump / pg_restore rehearsed        |    | - Optional pgvector next     |
 +-----------------------------------------+    +------------------------------+`;
 
 export function buildSemanticMatches(

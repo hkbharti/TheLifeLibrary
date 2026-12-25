@@ -184,7 +184,7 @@ export function CommandModal() {
                 <Cpu className="h-4 w-4 text-brand" />
                 <div>
                   <div className="text-xs font-semibold text-ink">View System Architecture (4-Tier + ASCII)</div>
-                  <div className="text-[11px] text-muted">Spring Boot 4 • PostgreSQL Live • pgvector Planned</div>
+                  <div className="text-[11px] text-muted">Java 21 • Auth0 OIDC • Flyway V1–V15 • GHCR + Render</div>
                 </div>
               </div>
               <span className="text-[10px] text-brand">Modal</span>

@@ -272,7 +272,7 @@ export default function OverviewWorkspace({
                 Docker / Jenkins
               </span>
               <span className="rounded-md border border-progress/30 bg-progress/10 px-2.5 py-1 text-[11px] font-medium text-progress">
-                Keycloak OIDC
+                Auth0 / OIDC
               </span>
             </div>
 
@@ -397,7 +397,7 @@ export default function OverviewWorkspace({
               </div>
               <p className="mt-1 text-xs text-muted">
                 {isOwner
-                  ? 'Full owner access granted via Keycloak OIDC. Knowledge Vault, Bookshelf, Habits & Studio unlocked.'
+                  ? 'Full owner access granted via Auth0 / OIDC. Knowledge Vault, Study Hub, Bookshelf, Habits, Review & Journal unlocked.'
                   : 'Serving sanitized public overview DTOs. Private code vaults, book chapters & habit logs require Owner Login.'}
               </p>
             </div>
@@ -450,7 +450,7 @@ export default function OverviewWorkspace({
                 {liveProjects.length} Projects • {publishedNotesCount} Published Notes • {dsaEntries.length} Vault Entries
               </div>
               <div className="mt-1 text-[10px] text-muted">
-                Flyway + JDBC Active • pgvector / FastAPI ML Planned
+                Flyway V1–V15 • 7 GIN FTS Indexes • GHCR + Render Live
               </div>
             </div>
 
@@ -463,10 +463,10 @@ export default function OverviewWorkspace({
                 PostgreSQL 16
               </span>
               <span className="rounded border border-hairline bg-obsidian px-2 py-0.5 text-[10px] text-muted">
-                Keycloak OIDC
+                Auth0 OIDC
               </span>
-              <span className="rounded border border-progress/30 bg-progress/10 px-2 py-0.5 text-[10px] text-progress">
-                pgvector (Planned)
+              <span className="rounded border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10px] text-mastery">
+                GIN FTS + PWA
               </span>
             </div>
           </div>
@@ -504,7 +504,7 @@ export default function OverviewWorkspace({
                   <span className="text-xs font-bold text-ink">OWNER QUICK-CAPTURE</span>
                 </div>
                 <p className="text-[11px] text-muted">
-                  Authenticated via Keycloak OIDC + Spring Security • All tabs &amp; write controls unlocked
+                  Authenticated via Auth0 OIDC + Spring Security • All owner tabs &amp; write controls unlocked
                 </p>
               </div>
             </div>
