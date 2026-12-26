@@ -475,7 +475,7 @@ export default function OverviewWorkspace({
                 {liveProjects.length} Projects • {publishedNotesCount} Published Notes • {dsaEntries.length} Vault Entries
               </div>
               <div className="mt-1 text-[10px] text-muted">
-                Flyway V1–V15 • 7 GIN FTS Indexes • GHCR + Render Live
+                Flyway V1–V23 • 7 GIN FTS Indexes • GHCR + Render Live
               </div>
             </div>
 

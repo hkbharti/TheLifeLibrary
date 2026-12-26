@@ -720,20 +720,20 @@ export const ARCH_NODE_SPECS = {
       'Modular Java 21 monolith enforcing Dual-Tier Spring Security (first-party HUBSESSION + CSRF + JWT). Features transactional SELECT ... FOR UPDATE book progress, Vault version optimistic locking (409 Conflict), read-time timezone-aware habit streaks, Weekly Review aggregation, and JSON + Markdown/CSV ZIP workspace exports.',
   },
   data: {
-    title: '03 // Data & Search Layer — PostgreSQL 16 + Flyway V1–V15 [LIVE]',
-    badge: 'LIVE • 15 Flyway Migrations • 7 GIN FTS Indexes',
-    endpoint: 'JDBC HikariCP • Flyway V1–V15 • websearch_to_tsquery',
+    title: '03 // Data & Search Layer — PostgreSQL 16 + Flyway V1–V23 [LIVE]',
+    badge: 'LIVE • 23 Flyway Migrations • 7 GIN FTS Indexes',
+    endpoint: 'JDBC HikariCP • Flyway V1–V23 • websearch_to_tsquery',
     latency: 'Sub-5ms GIN FTS • 100% Hit@3 Technical Benchmark',
     summary:
-      'Managed PostgreSQL 16 schema managed strictly via forward-only Flyway migrations (V1–V15) across Projects, Vault Notes + Revisions, Study Hub (spaced repetition), Books + Reading Sessions, Flexible Habits, and Journal. Indexed with 7 GIN to_tsvector indexes and validated via pg_dump/pg_restore rehearsals.',
+      'Managed PostgreSQL 16 schema managed strictly via forward-only Flyway migrations (V1–V23) across Projects, Vault Notes + Revisions, Study Hub (spaced repetition + SQL/DBMS, System Design & REST API curricula), Books (sequential chapters + structured overviews + Reading Journal), Flexible Habits, and Daily Journal. Indexed with 7 GIN to_tsvector indexes and validated via pg_dump/pg_restore rehearsals.',
   },
   cicd: {
     title: '04 // Immutable CI/CD & Cloud Hosting — GHCR + Render [LIVE]',
-    badge: 'LIVE • GitHub Actions • 3-Container Smoke Test • GHCR',
+    badge: 'LIVE • GitHub Actions • 3-Container Smoke Test • Keep-Warm',
     endpoint: 'GitHub Actions -> GHCR (SHA tags) -> Render Deploy Hooks',
-    latency: 'Zero-Rebuild Deploy • EmbeddedPostgres CI Suite',
+    latency: 'Zero-Rebuild Deploy • 10-Min Keep-Warm Ping • EmbeddedPostgres CI',
     summary:
-      'Immutable artifact release pipeline: builds multi-stage non-root Docker images, runs an ephemeral 3-container smoke test (Postgres + API + Web verifying health, FTS, PWA manifest, and 401 RBAC gates), publishes SHA-tagged images to GHCR, and auto-triggers Render deploy hooks (with Jenkins verify gate).',
+      'Immutable artifact release pipeline: builds multi-stage non-root Docker images with transient-registry retry, runs an ephemeral 3-container smoke test (Postgres + API + Web verifying health, FTS, PWA manifest, and 401 RBAC gates), publishes SHA-tagged images to GHCR, auto-triggers Render deploy hooks, and keeps Render warm via scheduled 10-minute health pings.',
   },
 } as const;
 
@@ -747,12 +747,12 @@ export const ASCII_BLUEPRINT_COMPACT = `+---------------------------------------
 |        02 // CORE API (Java 21 / Spring Boot 4) [LIVE]        |
 |  [Auth0 OIDC/CSRF] [FOR UPDATE & Optimistic Locks] [ZIP/JSON] |
 +---------------+-------------------------------+---------------+
-                | Flyway V1-V15 + GIN FTS       | GitHub Actions
+                | Flyway V1-V23 + GIN FTS       | GitHub Actions
                 v                               v
 +-------------------------------+   +---------------------------+
 | 03 // POSTGRESQL 16 [LIVE]    |   | 04 // CI/CD [LIVE]        |
 | 10 Tables • 7 GIN FTS Indexes |   | Smoke Test -> GHCR ->     |
-| Backup/Restore Rehearsed      |   | Render Auto-Deploy        |
+| Backup/Restore Rehearsed      |   | Render + Keep-Warm Ping   |
 +-------------------------------+   +---------------------------+`;
 
 export const ASCII_BLUEPRINT_FULL = `+-----------------------------------------------------------------------------+
@@ -772,14 +772,14 @@ export const ASCII_BLUEPRINT_FULL = `+------------------------------------------
 |  +-------------------------+  +----------+-----------+  +--------+-------+  |
 +------------------------------------------|-----------------------|----------+
                       +--------------------+                       |
-                      | HikariCP • Flyway V1-V15                   | Immutable
+                      | HikariCP • Flyway V1-V23                   | Immutable
                       v                                            v Release
 +-----------------------------------------+    +------------------------------+
 | 03 // POSTGRESQL 16 & SEARCH [LIVE]     |    | 04 // CI/CD & HOSTING [LIVE] |
-| - 10 relational tables (V1-V15)         |    | - Multi-stage non-root Docker|
+| - 10 relational tables (V1-V23)         |    | - Multi-stage non-root Docker|
 | - 7 GIN to_tsvector FTS indexes         |    | - 3-container smoke test     |
 | - 100% Hit@3 lexical relevance suite    |    | - SHA-tagged GHCR -> Render  |
-| - pg_dump / pg_restore rehearsed        |    | - Optional pgvector next     |
+| - pg_dump / pg_restore rehearsed        |    | - 10-min Keep-Warm health CRON|
 +-----------------------------------------+    +------------------------------+`;
 
 export function buildSemanticMatches(

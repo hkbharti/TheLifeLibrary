@@ -91,7 +91,7 @@ export function ArchModal() {
                   {
                     key: 'data',
                     tier: '03 // Data & Search Layer',
-                    badge: 'LIVE • V1–V15',
+                    badge: 'LIVE • V1–V23',
                     color: 'text-brand',
                     badgeBg: 'bg-mastery/15 text-mastery',
                     title: 'PostgreSQL 16 + Flyway + 7 GIN Indexes',
@@ -145,7 +145,7 @@ export function ArchModal() {
       ) : (
         <div className="mt-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-muted">End-to-End Production Topology — Auth0 OIDC, Flyway V1–V15 &amp; GHCR CI/CD</span>
+            <span className="text-xs text-muted">End-to-End Production Topology — Auth0 OIDC, Flyway V1–V23 &amp; GHCR CI/CD</span>
             <button
               type="button"
               onClick={() => copyToClipboard(ASCII_BLUEPRINT_FULL, 'ASCII System Architecture diagram copied')}
