@@ -2,10 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 const OWNER_ONLY_TABS = new Set([
-  '/projects',
-  '/books',
   '/habits',
-  '/vault',
   '/study',
   '/journal',
   '/review',
@@ -24,10 +21,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/projects',
-    '/books',
     '/habits',
-    '/vault',
     '/study',
     '/journal',
     '/review',
