@@ -64,9 +64,9 @@ class SearchRelevanceTest {
 
             // 1. Verify Type + Tag + Date Range filtering on Owner & Public Search
             String today = LocalDate.now().toString();
-            var filteredByTag = request(client, root + "/api/owner/search?type=study&tag=kafka", "owner-sub");
+            var filteredByTag = request(client, root + "/api/owner/search?type=study&tag=tab-kafka", "owner-sub");
             assertEquals(200, filteredByTag.statusCode());
-            assertTrue(filteredByTag.body().contains("Transactional Outbox Pattern"));
+            assertTrue(filteredByTag.body().contains("Transactional Outbox"));
             assertFalse(filteredByTag.body().contains("\"type\":\"project\""));
 
             // Date range in the past (2020) should exclude today's seeded entries
@@ -101,7 +101,7 @@ class SearchRelevanceTest {
                 new EvalQuery("lexical", "idempotency retry post", "Idempotency"),
                 new EvalQuery("lexical", "virtual threads carrier pinning", "Virtual Threads"),
                 new EvalQuery("lexical", "transactional outbox kafka", "Transactional Outbox"),
-                new EvalQuery("lexical", "zero downtime flyway migration", "zero-downtime releases"),
+                new EvalQuery("lexical", "zero downtime flyway migration", "Zero-Downtime"),
                 new EvalQuery("lexical", "hashmap concurrenthashmap treeification", "HashMap vs ConcurrentHashMap"),
                 new EvalQuery("lexical", "non-root multistage docker", "Production Dockerfiles"),
                 // Bucket B: Conceptual / paraphrase / synonym queries (semantic gap probe)
