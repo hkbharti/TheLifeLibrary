@@ -52,7 +52,8 @@ public class OwnerSecurity {
                                  ObjectProvider<JwtDecoder> decoders) throws Exception {
         String baseUrl = webUrl.replaceAll("/+$", "");
         String login = baseUrl + "/login";
-        http.authorizeHttpRequests(auth -> auth
+        http.csrf(csrf -> csrf.ignoringRequestMatchers("/api/public/labs/**"))
+            .authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/public/**", "/actuator/health", "/error").permitAll()
             .requestMatchers("/api/owner/**").access((authentication, request) ->
                 new AuthorizationDecision(allowed(authentication.get().getPrincipal())))
