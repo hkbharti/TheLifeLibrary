@@ -40,28 +40,88 @@ const TOPIC_PRESETS = [
   'Docker & CI/CD',
 ] as const;
 
-type BackendPlaylistTab = 'playlist-1' | 'playlist-2' | 'all';
+type TopicSubTab = {
+  id: string;
+  badge: string;
+  title: string;
+  summary: string;
+  url?: string;
+};
 
-const BACKEND_PLAYLISTS = [
-  {
-    id: 'playlist-1' as const,
-    shortLabel: 'Playlist 1',
-    title: 'Backend from First Principles',
-    creator: 'Sriniously',
-    url: 'https://www.youtube.com/playlist?list=PLui3EUkuMTPgZcV0QhQrOcwMPcBCcd_Q1',
-    summary:
-      'HTTP, Radix Routing, Serialization, AuthN/AuthZ, Validation, Layered Middleware, REST, PostgreSQL, Caching, Task Queues, Elasticsearch & Production Readiness.',
+type TopicSubTabConfig = {
+  heading: string;
+  allLabel: string;
+  tabs: TopicSubTab[];
+};
+
+const TOPIC_SUBTABS: Record<string, TopicSubTabConfig> = {
+  Backend: {
+    heading: 'Backend Engineering Playlists (2 Curriculum Tabs)',
+    allLabel: 'All Backend',
+    tabs: [
+      {
+        id: 'playlist-1',
+        badge: 'Playlist 1 · Sriniously',
+        title: 'Backend from First Principles',
+        url: 'https://www.youtube.com/playlist?list=PLui3EUkuMTPgZcV0QhQrOcwMPcBCcd_Q1',
+        summary:
+          'HTTP, Radix Routing, Serialization, AuthN/AuthZ, Validation, Layered Middleware, REST, PostgreSQL, Caching, Task Queues, Elasticsearch & Production Readiness.',
+      },
+      {
+        id: 'playlist-2',
+        badge: 'Playlist 2 · Caleb Curry',
+        title: 'Backend Engineering',
+        url: 'https://www.youtube.com/playlist?list=PL_c9BZzLwBRIHUNeoywVJXViXGEsk6PDr',
+        summary:
+          'API Design, Status Codes & OpenAPI, CRUD Frameworks, Offset vs. Cursor Pagination, Auth, Production System Design (GTA 6), DB Design, SQL, Cassandra & JSONB/UUIDv7.',
+      },
+    ],
   },
-  {
-    id: 'playlist-2' as const,
-    shortLabel: 'Playlist 2',
-    title: 'Backend Engineering',
-    creator: 'Caleb Curry',
-    url: 'https://www.youtube.com/playlist?list=PL_c9BZzLwBRIHUNeoywVJXViXGEsk6PDr',
-    summary:
-      'API Design, Status Codes & OpenAPI, CRUD Frameworks, Offset vs. Cursor Pagination, Auth, Production System Design (GTA 6), DB Design, SQL, Cassandra & JSONB/UUIDv7.',
+  'Microservices & Kafka': {
+    heading: 'Distributed Systems Modules (2 Dedicated Tabs)',
+    allLabel: 'All Modules',
+    tabs: [
+      {
+        id: 'tab-microservices',
+        badge: 'Module 1 · Spring Cloud & Distributed Design',
+        title: 'Microservices Architecture',
+        summary:
+          'DDD Decomposition, Service Discovery, API Gateway, RestClient/gRPC, Config Server, Resilience4j, Saga Pattern, CQRS, OpenTelemetry & Zero-Trust Security.',
+      },
+      {
+        id: 'tab-kafka',
+        badge: 'Module 2 · Event Streaming',
+        title: 'Apache Kafka & Streams',
+        summary:
+          'Brokers & KRaft, Producers/Partitioning/Acks, Consumer Groups & Rebalancing, ISR Durability, Zero-Copy Storage, Spring Kafka, Kafka Streams, DLT & Outbox CDC.',
+      },
+    ],
   },
-] as const;
+  'Docker & CI/CD': {
+    heading: 'DevOps & Release Engineering (2 Dedicated Tabs)',
+    allLabel: 'All Modules',
+    tabs: [
+      {
+        id: 'tab-devops',
+        badge: 'Module 1 · Containers & Orchestration',
+        title: 'DevOps (Docker & Kubernetes)',
+        summary:
+          'DORA Metrics, Linux Namespaces/cgroups, Multi-Stage Image Optimization, Docker Networking & Volumes, Kubernetes Control Plane, Services/Ingress, Probes & HPA.',
+      },
+      {
+        id: 'tab-cicd',
+        badge: 'Module 2 · Automated Delivery',
+        title: 'CI/CD (GitHub Actions, Jenkins & GitLab)',
+        summary:
+          'Immutable Artifact Promotion, GitHub Actions, Declarative Jenkinsfiles, GitLab CI, Zero-Downtime Rolling/Canary + Expand-and-Contract Flyway & DevSecOps.',
+      },
+    ],
+  },
+};
+
+const INTERNAL_SUBTAB_TAGS = new Set(
+  Object.values(TOPIC_SUBTABS).flatMap((cfg) => cfg.tabs.map((t) => t.id))
+);
 
 const KIND_META: Record<StudyNoteKind, { label: string; short: string; badgeClass: string }> = {
   concept: {
@@ -99,7 +159,13 @@ export default function StudyWorkspace({
 
   const [notes, setNotes] = useState<StudyNote[]>(initialNotes);
   const [selectedTopic, setSelectedTopic] = useState<string>(() => initialNotes[0]?.topic ?? 'Backend');
-  const [backendPlaylistTab, setBackendPlaylistTab] = useState<BackendPlaylistTab>('playlist-1');
+  const [activeSubTabs, setActiveSubTabs] = useState<Record<string, string>>({
+    Backend: 'playlist-1',
+    'Microservices & Kafka': 'tab-microservices',
+    'Docker & CI/CD': 'tab-devops',
+  });
+  const activeSubTabConfig = TOPIC_SUBTABS[selectedTopic];
+  const currentSubTab = activeSubTabConfig ? (activeSubTabs[selectedTopic] ?? activeSubTabConfig.tabs[0].id) : 'all';
   const [kindFilter, setKindFilter] = useState<'all' | StudyNoteKind>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | StudyNoteStatus>('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | StudyNoteDifficulty>('all');
@@ -173,34 +239,34 @@ export default function StudyWorkspace({
     }
   }, [topicSummaries, selectedTopic]);
 
-  const backendPlaylistStats = useMemo(() => {
-    const backendNotes = notes.filter((n) => n.topic === 'Backend');
-    const statsFor = (tagId: 'playlist-1' | 'playlist-2') => {
-      const list = backendNotes.filter((n) => n.tags.some((t) => t.trim().toLowerCase() === tagId));
-      const mastered = list.filter((n) => n.status === 'Mastered').length;
-      return { total: list.length, mastered };
-    };
+  const activeSubTabStats = useMemo(() => {
+    if (!activeSubTabConfig) return null;
+    const topicNotes = notes.filter((n) => n.topic === selectedTopic);
+    const byId: Record<string, { total: number; mastered: number }> = {};
+    for (const tab of activeSubTabConfig.tabs) {
+      const list = topicNotes.filter((n) => n.tags.some((t) => t.trim().toLowerCase() === tab.id));
+      byId[tab.id] = { total: list.length, mastered: list.filter((n) => n.status === 'Mastered').length };
+    }
     return {
-      'playlist-1': statsFor('playlist-1'),
-      'playlist-2': statsFor('playlist-2'),
-      all: { total: backendNotes.length, mastered: backendNotes.filter((n) => n.status === 'Mastered').length },
+      byId,
+      all: { total: topicNotes.length, mastered: topicNotes.filter((n) => n.status === 'Mastered').length },
     };
-  }, [notes]);
+  }, [notes, selectedTopic, activeSubTabConfig]);
 
   const topicTags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const n of notes) {
       if (selectedTopic !== 'All' && n.topic !== selectedTopic) continue;
       if (
-        selectedTopic === 'Backend' &&
-        backendPlaylistTab !== 'all' &&
-        !n.tags.some((t) => t.trim().toLowerCase() === backendPlaylistTab)
+        activeSubTabConfig &&
+        currentSubTab !== 'all' &&
+        !n.tags.some((t) => t.trim().toLowerCase() === currentSubTab)
       ) {
         continue;
       }
       for (const raw of n.tags) {
         const tag = raw.trim().toLowerCase();
-        if (!tag || (selectedTopic === 'Backend' && (tag === 'playlist-1' || tag === 'playlist-2'))) continue;
+        if (!tag || INTERNAL_SUBTAB_TAGS.has(tag)) continue;
         counts.set(tag, (counts.get(tag) ?? 0) + 1);
       }
     }
@@ -208,7 +274,7 @@ export default function StudyWorkspace({
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 10)
       .map(([tag, count]) => ({ tag, count }));
-  }, [notes, selectedTopic, backendPlaylistTab]);
+  }, [notes, selectedTopic, activeSubTabConfig, currentSubTab]);
 
   const hasImportant50InTopic = useMemo(
     () =>
@@ -226,9 +292,9 @@ export default function StudyWorkspace({
       .filter((n) => {
         if (selectedTopic !== 'All' && n.topic !== selectedTopic) return false;
         if (
-          selectedTopic === 'Backend' &&
-          backendPlaylistTab !== 'all' &&
-          !n.tags.some((t) => t.trim().toLowerCase() === backendPlaylistTab)
+          activeSubTabConfig &&
+          currentSubTab !== 'all' &&
+          !n.tags.some((t) => t.trim().toLowerCase() === currentSubTab)
         ) {
           return false;
         }
@@ -243,7 +309,7 @@ export default function StudyWorkspace({
         return hay.includes(q);
       })
       .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  }, [notes, selectedTopic, backendPlaylistTab, kindFilter, statusFilter, difficultyFilter, important50Only, tagFilter, dueOnly, query, todayIso]);
+  }, [notes, selectedTopic, activeSubTabConfig, currentSubTab, kindFilter, statusFilter, difficultyFilter, important50Only, tagFilter, dueOnly, query, todayIso]);
 
   const allExpanded = visibleNotes.length > 0 && visibleNotes.every((n) => Boolean(expandedIds[n.id]));
 
@@ -267,7 +333,7 @@ export default function StudyWorkspace({
     setContent('');
     setDifficulty('Core');
     setStatus('To Revise');
-    setTagsText(selectedTopic === 'Backend' && backendPlaylistTab !== 'all' ? backendPlaylistTab : '');
+    setTagsText(activeSubTabConfig && currentSubTab !== 'all' ? currentSubTab : '');
     setPreviewTab('write');
     setFormError(null);
     setModalOpen(true);
@@ -550,40 +616,40 @@ export default function StudyWorkspace({
 
         {/* Right Main Column: Selected Topic Content */}
         <div className="space-y-4 lg:col-span-9">
-          {/* Dedicated 2-Tab Playlist Switcher for Backend Section */}
-          {selectedTopic === 'Backend' && (
+          {/* Dedicated 2-Tab Curriculum Switcher for Multi-Track Topics */}
+          {activeSubTabConfig && activeSubTabStats && (
             <div className="rounded-2xl border border-brand/35 bg-surface p-4 space-y-3 print:hidden">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <PlaySquare className="h-4 w-4 text-brand" />
                   <span className="font-display text-xs font-bold uppercase tracking-wider text-brand">
-                    Backend Engineering Playlists (2 Curriculum Tabs)
+                    {activeSubTabConfig.heading}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    setBackendPlaylistTab('all');
+                    setActiveSubTabs((prev) => ({ ...prev, [selectedTopic]: 'all' }));
                     setTagFilter('all');
                   }}
                   className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                    backendPlaylistTab === 'all'
+                    currentSubTab === 'all'
                       ? 'border-brand bg-brand text-brandInk'
                       : 'border-hairline bg-obsidian text-muted hover:text-ink'
                   }`}
                 >
-                  All Backend ({backendPlaylistStats.all.total})
+                  {activeSubTabConfig.allLabel} ({activeSubTabStats.all.total})
                 </button>
               </div>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {BACKEND_PLAYLISTS.map((pl) => {
-                  const active = backendPlaylistTab === pl.id;
-                  const stat = backendPlaylistStats[pl.id];
+                {activeSubTabConfig.tabs.map((tab) => {
+                  const active = currentSubTab === tab.id;
+                  const stat = activeSubTabStats.byId[tab.id] ?? { total: 0, mastered: 0 };
                   const pct = stat.total > 0 ? Math.round((stat.mastered / stat.total) * 100) : 0;
                   return (
                     <div
-                      key={pl.id}
+                      key={tab.id}
                       className={`flex flex-col justify-between rounded-xl border p-3.5 transition ${
                         active
                           ? 'border-brand bg-brand/10 shadow-sm'
@@ -593,21 +659,21 @@ export default function StudyWorkspace({
                       <button
                         type="button"
                         onClick={() => {
-                          setBackendPlaylistTab(pl.id);
+                          setActiveSubTabs((prev) => ({ ...prev, [selectedTopic]: tab.id }));
                           setTagFilter('all');
                         }}
                         className="w-full text-left"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="rounded bg-brand/15 px-2 py-0.5 font-mono text-[10px] font-bold text-brand">
-                            {pl.shortLabel} · {pl.creator}
+                            {tab.badge}
                           </span>
                           <span className="font-mono text-[10.5px] font-semibold text-mastery tabular-nums">
                             {stat.total} notes ({pct}%)
                           </span>
                         </div>
-                        <div className="mt-1.5 font-display text-sm font-bold text-ink">{pl.title}</div>
-                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted">{pl.summary}</p>
+                        <div className="mt-1.5 font-display text-sm font-bold text-ink">{tab.title}</div>
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted">{tab.summary}</p>
                         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface">
                           <div className="h-full rounded-full bg-mastery transition-all" style={{ width: `${pct}%` }} />
                         </div>
@@ -617,15 +683,21 @@ export default function StudyWorkspace({
                         <span className="text-muted tabular-nums">
                           {stat.mastered}/{stat.total} mastered
                         </span>
-                        <a
-                          href={pl.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
-                        >
-                          Watch Playlist
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
+                        {tab.url ? (
+                          <a
+                            href={tab.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+                          >
+                            Watch Playlist
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : (
+                          <span className="font-mono text-[10px] text-brand">
+                            {active ? 'Active Tab' : 'Click to open'}
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
