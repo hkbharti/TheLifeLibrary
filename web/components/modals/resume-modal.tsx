@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { Copy, Download, Printer, X } from 'lucide-react';
+import { featuredProjectsResume, skillGroups } from '../../lib/portfolio';
 import { useHub } from '../hub-provider';
 import { ModalDialog } from './modal-dialog';
 
@@ -94,21 +95,11 @@ export function ResumeModal() {
         <div>
           <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Technical Skills</div>
           <div className="mt-1 space-y-0.5">
-            <div>
-              <strong className="text-ink">Languages:</strong> Java (Primary), SQL, Python, Bash
-            </div>
-            <div>
-              <strong className="text-ink">Frameworks:</strong> Spring Boot, JUnit, REST API Development
-            </div>
-            <div>
-              <strong className="text-ink">Developer Tools:</strong> Git, Jenkins, Docker, Linux, CI/CD Pipelines
-            </div>
-            <div>
-              <strong className="text-ink">Databases:</strong> MySQL, Oracle DB, DBMS Concepts
-            </div>
-            <div>
-              <strong className="text-ink">AI/ML Concepts:</strong> Gen AI, LLM, NLP, ML Models
-            </div>
+            {skillGroups.map((group) => (
+              <div key={group.name}>
+                <strong className="text-ink">{group.name}:</strong> {group.items.join(', ')}
+              </div>
+            ))}
           </div>
         </div>
 
@@ -155,11 +146,14 @@ export function ResumeModal() {
           </div>
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Projects &amp; Certifications</div>
-            <div className="mt-1">
-              <strong className="text-ink">CPU Scheduling Algorithms Visualizer:</strong> Java, OOP, Algorithm Design
-              (Mar 2023 – Jun 2023)
+            <div className="mt-1 space-y-1">
+              {featuredProjectsResume.map((proj) => (
+                <div key={proj.name}>
+                  <strong className="text-ink">{proj.name}:</strong> {proj.stack.slice(0, 5).join(', ')} ({proj.dates})
+                </div>
+              ))}
             </div>
-            <div>
+            <div className="mt-1">
               <strong className="text-ink">Certifications:</strong> DSA (Self-Paced), NLP, DBMS •{' '}
               <strong className="text-ink">Languages:</strong> English, Hindi
             </div>

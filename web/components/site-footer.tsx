@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { FileText, Mail, Phone, Search, Zap } from 'lucide-react';
+import { ArrowUpRight, FileText, Mail, Phone, Search, Zap } from 'lucide-react';
+import { profileLinks } from '../lib/portfolio';
 import { useHub } from './hub-provider';
 
 export default function SiteFooter() {
@@ -23,10 +24,28 @@ export default function SiteFooter() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={profileLinks.github}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand/60 hover:text-brand"
+          >
+            GitHub
+            <ArrowUpRight className="h-3.5 w-3.5 text-brand" />
+          </a>
+          <a
+            href={profileLinks.linkedin}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand/60 hover:text-brand"
+          >
+            LinkedIn
+            <ArrowUpRight className="h-3.5 w-3.5 text-brand" />
+          </a>
           <button
             type="button"
             onClick={() =>
-              copyToClipboard('hrishikesh.bharti.dev@gmail.com', 'Email copied: hrishikesh.bharti.dev@gmail.com')
+              copyToClipboard(profileLinks.email, `Email copied: ${profileLinks.email}`)
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand/60 hover:text-brand"
           >
@@ -35,7 +54,7 @@ export default function SiteFooter() {
           </button>
           <button
             type="button"
-            onClick={() => copyToClipboard('+91-7209739906', 'Phone copied: +91-7209739906')}
+            onClick={() => copyToClipboard(profileLinks.phone, `Phone copied: ${profileLinks.phone}`)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs font-medium text-ink transition hover:border-mastery/60 hover:text-mastery"
           >
             <Phone className="h-3.5 w-3.5 text-mastery" />

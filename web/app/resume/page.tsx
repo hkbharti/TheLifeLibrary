@@ -3,9 +3,9 @@ import { Download } from 'lucide-react';
 import PrintResumeButton from '../../components/print-resume-button';
 import {
   certifications,
-  cpuVisualizer,
   education,
   experience,
+  featuredProjectsResume,
   skillGroups,
   spokenLanguages,
 } from '../../lib/portfolio';
@@ -87,17 +87,24 @@ export default function ResumePage() {
         </dl>
       </section>
 
-      <section className="space-y-2 rounded-2xl border border-hairline bg-surface p-6">
-        <h2 className="border-b border-hairline pb-2 font-display text-base font-bold text-ink">Project</h2>
-        <h3 className="pt-1 font-display text-sm font-bold text-ink">
-          <Link href={cpuVisualizer.href} className="hover:text-brand">
-            {cpuVisualizer.name}
-          </Link>
-        </h3>
-        <p className="text-xs text-brand">
-          {cpuVisualizer.dates} · {cpuVisualizer.stack.join(', ')}
-        </p>
-        <p className="text-xs text-muted">{cpuVisualizer.summary} It covers FCFS, SJF, SRT, and Round Robin.</p>
+      <section className="space-y-3 rounded-2xl border border-hairline bg-surface p-6">
+        <h2 className="border-b border-hairline pb-2 font-display text-base font-bold text-ink">Featured Projects</h2>
+        <div className="space-y-3">
+          {featuredProjectsResume.map((proj) => (
+            <div key={proj.name} className="rounded-xl border border-hairline bg-obsidian p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-ink">
+                  <Link href={proj.href} className="hover:text-brand">
+                    {proj.name}
+                  </Link>
+                </h3>
+                <span className="text-xs text-muted">{proj.dates}</span>
+              </div>
+              <p className="mt-1 text-xs text-brand">{proj.stack.join(' · ')}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">{proj.summary}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

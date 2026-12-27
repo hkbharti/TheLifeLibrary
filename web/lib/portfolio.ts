@@ -1,4 +1,12 @@
-﻿export const cpuVisualizer = {
+﻿export const profileLinks = {
+  email: 'hrishikesh.bharti.dev@gmail.com',
+  phone: '+91-7209739906',
+  github: 'https://github.com/hkbharti',
+  linkedin: 'https://www.linkedin.com/in/rishikesh-bharti',
+  website: 'https://thelifelibrary-web.onrender.com',
+} as const;
+
+export const cpuVisualizer = {
   href: '/projects/cpu-scheduling-visualizer',
   name: 'CPU Scheduling Algorithms Visualizer',
   dates: 'Mar 2023 – Jun 2023',
@@ -11,6 +19,24 @@
     { name: 'Round Robin', description: 'Gives each ready process a time slice before rotating to the next.' },
   ],
 };
+
+export const featuredProjectsResume = [
+  {
+    href: '/projects/personal-knowledge-hub',
+    name: 'TheLifeLibrary — Full-Stack Portfolio & Knowledge Hub',
+    dates: 'Live Production',
+    stack: ['Java 21', 'Spring Boot 4', 'PostgreSQL 16', 'Flyway V1–V23', 'Auth0 OIDC', 'Next.js 16', 'Docker', 'GitHub Actions'],
+    summary:
+      'Dual-tier public portfolio and private engineering workspace featuring first-party OIDC/CSRF session proxying, transactional row-level locking, optimistic Vault versioning, 7 GIN full-text search indexes, and 3-container smoke-tested GHCR CI/CD.',
+  },
+  {
+    href: cpuVisualizer.href,
+    name: cpuVisualizer.name,
+    dates: cpuVisualizer.dates,
+    stack: cpuVisualizer.stack,
+    summary: `${cpuVisualizer.summary} Covers FCFS, SJF, SRT, and Round Robin with live Gantt timelines and turnaround/waiting-time analytics.`,
+  },
+];
 
 export const experience = [
   {
@@ -43,11 +69,17 @@ export const experience = [
 ];
 
 export const skillGroups = [
-  { name: 'Languages', items: ['Java (primary)', 'SQL', 'Python', 'Bash'] },
-  { name: 'Frameworks and APIs', items: ['Spring Boot', 'JUnit', 'REST API development'] },
-  { name: 'Developer tools', items: ['Git', 'Jenkins', 'Docker', 'Linux', 'CI/CD pipelines'] },
-  { name: 'Databases', items: ['MySQL', 'Oracle Database', 'DBMS concepts'] },
-  { name: 'AI and ML concepts', items: ['Generative AI', 'Large language models', 'NLP', 'ML models'] },
+  { name: 'Languages', items: ['Java 21 (primary)', 'SQL', 'Python', 'TypeScript', 'Bash'] },
+  {
+    name: 'Frameworks & Backend',
+    items: ['Spring Boot 4', 'Spring Security (OAuth2 / OIDC / JWT)', 'REST APIs', 'JUnit 5', 'Next.js 16 / React 19'],
+  },
+  {
+    name: 'Databases & Search',
+    items: ['PostgreSQL 16', 'Flyway Migrations', 'GIN Full-Text Search', 'MySQL', 'Oracle Database', 'DBMS Concepts'],
+  },
+  { name: 'DevOps & CI/CD', items: ['Docker', 'Jenkins', 'GitHub Actions', 'GHCR', 'Git', 'Linux', 'CI/CD Pipelines'] },
+  { name: 'AI & ML Concepts', items: ['Generative AI', 'Large Language Models (LLMs)', 'NLP', 'ML Models'] },
 ];
 
 export const certifications = [
