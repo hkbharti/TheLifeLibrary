@@ -1067,16 +1067,9 @@ export default function OverviewWorkspace({
 
             <div className="flex items-center justify-between border-t border-hairline pt-3">
               <span className="text-[10.5px] text-muted">Java 21 &amp; Python 3</span>
-              {isOwner ? (
-                <Link href="/vault" className="text-[11px] font-semibold text-brand hover:underline">
-                  Open Full Vault →
-                </Link>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] text-muted">
-                  <Lock className="h-3 w-3" />
-                  Full Code in Owner View
-                </span>
-              )}
+              <Link href="/vault" className="text-[11px] font-semibold text-brand hover:underline">
+                {isOwner ? 'Open Full Vault →' : 'Browse Public Vault →'}
+              </Link>
             </div>
           </div>
 
@@ -1140,17 +1133,10 @@ export default function OverviewWorkspace({
             </div>
 
             <div className="flex items-center justify-between border-t border-hairline pt-3">
-              <span className="text-[10.5px] text-muted">1-Line Core Takeaways</span>
-              {isOwner ? (
-                <Link href="/books" className="text-[11px] font-semibold text-progress hover:underline">
-                  Open Full Bookshelf →
-                </Link>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] text-muted">
-                  <Lock className="h-3 w-3" />
-                  Chapter Notes in Owner View
-                </span>
-              )}
+              <span className="text-[10.5px] text-muted">Quotes, Playbooks &amp; Terms</span>
+              <Link href="/books" className="text-[11px] font-semibold text-progress hover:underline">
+                Open Full Bookshelf →
+              </Link>
             </div>
           </div>
 
@@ -1420,23 +1406,24 @@ export default function OverviewWorkspace({
               Curated Java, Spring Boot, SQL, DevOps &amp; Python ML projects aligned with core CV skills
             </p>
           </div>
-          {isOwner ? (
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/projects"
               className="inline-flex items-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3.5 py-2 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
             >
-              Manage Projects →
+              {isOwner ? 'Manage Projects →' : 'Explore All Projects →'}
             </Link>
-          ) : (
-            <a
-              href="https://github.com/hkbharti"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/35 bg-brand/10 px-3.5 py-2 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
-            >
-              View GitHub Profile ↗
-            </a>
-          )}
+            {!isOwner && (
+              <a
+                href="https://github.com/hkbharti"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand/50 hover:text-brand"
+              >
+                GitHub Profile ↗
+              </a>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">

@@ -28,11 +28,12 @@ import { useHub } from './hub-provider';
 
 const NAV_TABS = [
   { href: '/', label: 'Overview', ownerOnly: false, icon: LayoutGrid },
+  { href: '/projects', label: 'Projects', ownerOnly: false, icon: FolderGit2 },
+  { href: '/vault', label: 'Vault', ownerOnly: false, icon: Code2 },
+  { href: '/books', label: 'Books', ownerOnly: false, icon: BookOpen },
+  { href: '/resume', label: 'Résumé', ownerOnly: false, icon: FileText },
   { href: '/review', label: 'Review', ownerOnly: true, icon: BarChart3 },
-  { href: '/projects', label: 'Projects', ownerOnly: true, icon: FolderGit2 },
-  { href: '/vault', label: 'Vault', ownerOnly: true, icon: Code2 },
   { href: '/study', label: 'Study', ownerOnly: true, icon: GraduationCap },
-  { href: '/books', label: 'Books', ownerOnly: true, icon: BookOpen },
   { href: '/habits', label: 'Habits', ownerOnly: true, icon: Flame },
   { href: '/journal', label: 'Journal', ownerOnly: true, icon: NotebookPen },
 ];
