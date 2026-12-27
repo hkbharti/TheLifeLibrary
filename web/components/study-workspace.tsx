@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Eye,
   EyeOff,
   FileCode2,
   GraduationCap,
   HelpCircle,
   Pencil,
+  PlaySquare,
   Plus,
   Printer,
   Search,
@@ -29,12 +31,36 @@ import { ModalDialog } from './modals/modal-dialog';
 import { MarkdownProse } from './rich-content';
 
 const TOPIC_PRESETS = [
+  'Backend',
   'System Design',
   'REST API',
   'SQL & Databases',
   'Java & Spring Boot',
   'Microservices & Kafka',
   'Docker & CI/CD',
+] as const;
+
+type BackendPlaylistTab = 'playlist-1' | 'playlist-2' | 'all';
+
+const BACKEND_PLAYLISTS = [
+  {
+    id: 'playlist-1' as const,
+    shortLabel: 'Playlist 1',
+    title: 'Backend from First Principles',
+    creator: 'Sriniously',
+    url: 'https://www.youtube.com/playlist?list=PLui3EUkuMTPgZcV0QhQrOcwMPcBCcd_Q1',
+    summary:
+      'HTTP, Radix Routing, Serialization, AuthN/AuthZ, Validation, Layered Middleware, REST, PostgreSQL, Caching, Task Queues, Elasticsearch & Production Readiness.',
+  },
+  {
+    id: 'playlist-2' as const,
+    shortLabel: 'Playlist 2',
+    title: 'Backend Engineering',
+    creator: 'Caleb Curry',
+    url: 'https://www.youtube.com/playlist?list=PL_c9BZzLwBRIHUNeoywVJXViXGEsk6PDr',
+    summary:
+      'API Design, Status Codes & OpenAPI, CRUD Frameworks, Offset vs. Cursor Pagination, Auth, Production System Design (GTA 6), DB Design, SQL, Cassandra & JSONB/UUIDv7.',
+  },
 ] as const;
 
 const KIND_META: Record<StudyNoteKind, { label: string; short: string; badgeClass: string }> = {
@@ -72,7 +98,8 @@ export default function StudyWorkspace({
   const { showToast } = useHub();
 
   const [notes, setNotes] = useState<StudyNote[]>(initialNotes);
-  const [selectedTopic, setSelectedTopic] = useState<string>(() => initialNotes[0]?.topic ?? 'System Design');
+  const [selectedTopic, setSelectedTopic] = useState<string>(() => initialNotes[0]?.topic ?? 'Backend');
+  const [backendPlaylistTab, setBackendPlaylistTab] = useState<BackendPlaylistTab>('playlist-1');
   const [kindFilter, setKindFilter] = useState<'all' | StudyNoteKind>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | StudyNoteStatus>('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | StudyNoteDifficulty>('all');
@@ -146,13 +173,34 @@ export default function StudyWorkspace({
     }
   }, [topicSummaries, selectedTopic]);
 
+  const backendPlaylistStats = useMemo(() => {
+    const backendNotes = notes.filter((n) => n.topic === 'Backend');
+    const statsFor = (tagId: 'playlist-1' | 'playlist-2') => {
+      const list = backendNotes.filter((n) => n.tags.some((t) => t.trim().toLowerCase() === tagId));
+      const mastered = list.filter((n) => n.status === 'Mastered').length;
+      return { total: list.length, mastered };
+    };
+    return {
+      'playlist-1': statsFor('playlist-1'),
+      'playlist-2': statsFor('playlist-2'),
+      all: { total: backendNotes.length, mastered: backendNotes.filter((n) => n.status === 'Mastered').length },
+    };
+  }, [notes]);
+
   const topicTags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const n of notes) {
       if (selectedTopic !== 'All' && n.topic !== selectedTopic) continue;
+      if (
+        selectedTopic === 'Backend' &&
+        backendPlaylistTab !== 'all' &&
+        !n.tags.some((t) => t.trim().toLowerCase() === backendPlaylistTab)
+      ) {
+        continue;
+      }
       for (const raw of n.tags) {
         const tag = raw.trim().toLowerCase();
-        if (!tag) continue;
+        if (!tag || (selectedTopic === 'Backend' && (tag === 'playlist-1' || tag === 'playlist-2'))) continue;
         counts.set(tag, (counts.get(tag) ?? 0) + 1);
       }
     }
@@ -160,7 +208,7 @@ export default function StudyWorkspace({
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 10)
       .map(([tag, count]) => ({ tag, count }));
-  }, [notes, selectedTopic]);
+  }, [notes, selectedTopic, backendPlaylistTab]);
 
   const hasImportant50InTopic = useMemo(
     () =>
@@ -177,6 +225,13 @@ export default function StudyWorkspace({
     return notes
       .filter((n) => {
         if (selectedTopic !== 'All' && n.topic !== selectedTopic) return false;
+        if (
+          selectedTopic === 'Backend' &&
+          backendPlaylistTab !== 'all' &&
+          !n.tags.some((t) => t.trim().toLowerCase() === backendPlaylistTab)
+        ) {
+          return false;
+        }
         if (kindFilter !== 'all' && n.kind !== kindFilter) return false;
         if (statusFilter !== 'all' && n.status !== statusFilter) return false;
         if (difficultyFilter !== 'all' && n.difficulty !== difficultyFilter) return false;
@@ -188,7 +243,7 @@ export default function StudyWorkspace({
         return hay.includes(q);
       })
       .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  }, [notes, selectedTopic, kindFilter, statusFilter, difficultyFilter, important50Only, tagFilter, dueOnly, query, todayIso]);
+  }, [notes, selectedTopic, backendPlaylistTab, kindFilter, statusFilter, difficultyFilter, important50Only, tagFilter, dueOnly, query, todayIso]);
 
   const allExpanded = visibleNotes.length > 0 && visibleNotes.every((n) => Boolean(expandedIds[n.id]));
 
@@ -212,7 +267,7 @@ export default function StudyWorkspace({
     setContent('');
     setDifficulty('Core');
     setStatus('To Revise');
-    setTagsText('');
+    setTagsText(selectedTopic === 'Backend' && backendPlaylistTab !== 'all' ? backendPlaylistTab : '');
     setPreviewTab('write');
     setFormError(null);
     setModalOpen(true);
@@ -495,6 +550,90 @@ export default function StudyWorkspace({
 
         {/* Right Main Column: Selected Topic Content */}
         <div className="space-y-4 lg:col-span-9">
+          {/* Dedicated 2-Tab Playlist Switcher for Backend Section */}
+          {selectedTopic === 'Backend' && (
+            <div className="rounded-2xl border border-brand/35 bg-surface p-4 space-y-3 print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <PlaySquare className="h-4 w-4 text-brand" />
+                  <span className="font-display text-xs font-bold uppercase tracking-wider text-brand">
+                    Backend Engineering Playlists (2 Curriculum Tabs)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackendPlaylistTab('all');
+                    setTagFilter('all');
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    backendPlaylistTab === 'all'
+                      ? 'border-brand bg-brand text-brandInk'
+                      : 'border-hairline bg-obsidian text-muted hover:text-ink'
+                  }`}
+                >
+                  All Backend ({backendPlaylistStats.all.total})
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {BACKEND_PLAYLISTS.map((pl) => {
+                  const active = backendPlaylistTab === pl.id;
+                  const stat = backendPlaylistStats[pl.id];
+                  const pct = stat.total > 0 ? Math.round((stat.mastered / stat.total) * 100) : 0;
+                  return (
+                    <div
+                      key={pl.id}
+                      className={`flex flex-col justify-between rounded-xl border p-3.5 transition ${
+                        active
+                          ? 'border-brand bg-brand/10 shadow-sm'
+                          : 'border-hairline bg-obsidian hover:border-brand/40'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBackendPlaylistTab(pl.id);
+                          setTagFilter('all');
+                        }}
+                        className="w-full text-left"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded bg-brand/15 px-2 py-0.5 font-mono text-[10px] font-bold text-brand">
+                            {pl.shortLabel} · {pl.creator}
+                          </span>
+                          <span className="font-mono text-[10.5px] font-semibold text-mastery tabular-nums">
+                            {stat.total} notes ({pct}%)
+                          </span>
+                        </div>
+                        <div className="mt-1.5 font-display text-sm font-bold text-ink">{pl.title}</div>
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted">{pl.summary}</p>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                          <div className="h-full rounded-full bg-mastery transition-all" style={{ width: `${pct}%` }} />
+                        </div>
+                      </button>
+
+                      <div className="mt-2.5 flex items-center justify-between border-t border-hairline/70 pt-2 text-[11px]">
+                        <span className="text-muted tabular-nums">
+                          {stat.mastered}/{stat.total} mastered
+                        </span>
+                        <a
+                          href={pl.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+                        >
+                          Watch Playlist
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Active Topic Toolbar */}
           <div className="rounded-2xl border border-hairline bg-surface p-4 space-y-3 print:hidden">
             <div className="flex flex-wrap items-center justify-between gap-2">
