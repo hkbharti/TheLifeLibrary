@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, ExternalLink, FolderGit2, Pencil } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, ExternalLink, FolderGit2, Pencil, Scale } from 'lucide-react';
 import { ASCII_BLUEPRINT_FULL } from '../../../lib/hub-data';
 import { ownerSession } from '../../../lib/owner';
+import { getAdrsForProject } from '../../../lib/project-adrs';
 import { getProjectBySlug } from '../../../lib/projects';
 import CpuVisualizer from '../../../components/cpu-visualizer';
 
@@ -54,6 +55,7 @@ export default async function ProjectDetailPage({
 
   const project = await getProjectBySlug(slug, isOwner);
   if (!project) notFound();
+  const adrs = getAdrsForProject(project.slug);
 
   return (
     <article className="animate-view space-y-6">
@@ -224,6 +226,55 @@ export default async function ProjectDetailPage({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {adrs.length > 0 && (
+        <section className="space-y-4 rounded-2xl border border-brand/30 bg-surface p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-brand">
+                <Scale className="h-3.5 w-3.5" />
+                Architecture Decision Records (ADRs)
+              </div>
+              <h2 className="mt-0.5 font-display text-base font-bold text-ink">
+                Key Engineering Trade-offs &amp; Rationale
+              </h2>
+            </div>
+            <span className="rounded-md border border-hairline bg-obsidian px-2.5 py-1 font-mono text-[10.5px] text-muted">
+              {adrs.length} Documented Decisions
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {adrs.map((adr) => (
+              <div key={adr.id} className="flex flex-col justify-between space-y-3 rounded-xl border border-hairline bg-obsidian p-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded bg-brand/15 px-2 py-0.5 font-mono text-[10px] font-bold text-brand">
+                      {adr.id}
+                    </span>
+                    <span className="rounded border border-mastery/30 bg-mastery/10 px-2 py-0.5 text-[10px] font-semibold text-mastery">
+                      {adr.status}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-sm font-bold text-ink">{adr.title}</h3>
+                  <p className="text-xs leading-relaxed text-muted">
+                    <strong className="text-ink">Context:</strong> {adr.context}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted">
+                    <strong className="text-brand">Decision:</strong> {adr.decision}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted">
+                    <strong className="text-progress">Alternatives Rejected:</strong> {adr.alternativesRejected}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-hairline bg-surface/70 px-3 py-2 text-[11px] leading-relaxed text-ink/90">
+                  <strong className="text-mastery">Trade-off &amp; Result:</strong> {adr.tradeoff}
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
       )}
       {project.relatedNotes && project.relatedNotes.length > 0 && (

@@ -49,6 +49,7 @@ import type { ProjectItem } from '../lib/projects';
 import { UNAVAILABLE_GITHUB, type GitHubSnapshot } from '../lib/github';
 import { useHub } from './hub-provider';
 import CpuVisualizer from './cpu-visualizer';
+import { LiveTelemetryStrip } from './live-telemetry-strip';
 import { WeeklyReviewCard } from './weekly-review-card';
 
 const RADAR_DOMAINS = [
@@ -512,6 +513,9 @@ export default function OverviewWorkspace({
           </div>
         </div>
       </div>
+
+      {/* 1B. LIVE PRODUCTION TELEMETRY & ENGINEERING LABS STRIP */}
+      <LiveTelemetryStrip />
 
       {/* 2. OWNER-ONLY QUICK-CAPTURE COMMAND BAR */}
       {isOwner && (

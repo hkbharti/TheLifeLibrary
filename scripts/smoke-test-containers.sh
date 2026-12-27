@@ -54,6 +54,11 @@ curl -fsS "${API_BASE}/api/public/habits/heatmap" | grep -q '"dsa":' || {
   exit 1
 }
 
+curl -fsS "${API_BASE}/api/public/telemetry" | grep -q '"latestMigration":"V23"' || {
+  echo "ERROR: Expected Flyway V23 telemetry from /api/public/telemetry" >&2
+  exit 1
+}
+
 echo "==> Checking Owner RBAC gates (unauthenticated must return 401)..."
 for owner_path in "/api/owner/notes" "/api/owner/study" "/api/owner/journal" "/api/owner/export"; do
   OWNER_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${API_BASE}${owner_path}")"
@@ -78,7 +83,7 @@ for i in $(seq 1 30); do
 done
 
 echo "==> Checking public Next.js SSR pages & PWA manifest..."
-for path in "/" "/projects" "/projects/cpu-scheduling-visualizer" "/vault" "/books" "/login" "/search?q=java" "/resume" "/sitemap.xml" "/manifest.webmanifest"; do
+for path in "/" "/projects" "/projects/cpu-scheduling-visualizer" "/labs" "/vault" "/books" "/login" "/search?q=java" "/resume" "/sitemap.xml" "/manifest.webmanifest"; do
   STATUS="$(curl -fsS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 2 --retry-all-errors "${WEB_BASE}${path}")"
   if [[ "${STATUS}" != "200" ]]; then
     echo "ERROR: Expected 200 for ${WEB_BASE}${path}, got ${STATUS}" >&2
