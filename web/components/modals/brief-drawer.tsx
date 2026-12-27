@@ -26,7 +26,7 @@ export function BriefDrawer() {
             <h2 id="brief-drawer-title" className="mt-2 font-display text-xl font-extrabold text-ink">
               Hrishikesh Bharti
             </h2>
-            <p className="text-xs text-muted">Backend Java &amp; Spring Boot Engineer • TCS</p>
+            <p className="text-xs text-muted">Java Backend Software Engineer • TCS (Banking Services)</p>
           </div>
           <button
             type="button"
@@ -73,12 +73,12 @@ export function BriefDrawer() {
           <div className="text-[10.5px] uppercase tracking-wider text-muted">Core Production Stack</div>
           <div className="flex flex-wrap gap-1.5">
             <span className="rounded-md border border-brand/35 bg-brand/15 px-2.5 py-1 text-[11px] font-semibold text-brand">
-              Java (Primary)
+              Java 21
             </span>
             <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2.5 py-1 text-[11px] text-mastery">
-              Spring Boot
+              Spring Boot &amp; OIDC
             </span>
-            {['REST APIs & JUnit', 'MySQL / Oracle DB', 'Jenkins & Docker', 'Linux & Bash', 'Python / NLP / LLM'].map(
+            {['PostgreSQL & Flyway', 'Docker & Jenkins CI/CD', 'GitHub Actions', 'Linux & Bash', 'Next.js & TypeScript', 'Python / YOLO / DeepSORT'].map(
               (item) => (
                 <span
                   key={item}

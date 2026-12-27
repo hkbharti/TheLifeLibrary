@@ -2,7 +2,16 @@
 
 import { useRef } from 'react';
 import { Copy, Download, Printer, X } from 'lucide-react';
-import { featuredProjectsResume, skillGroups } from '../../lib/portfolio';
+import {
+  certifications,
+  education,
+  experience,
+  featuredProjectsResume,
+  profileLinks,
+  resumeHeadline,
+  skillGroups,
+  spokenLanguages,
+} from '../../lib/portfolio';
 import { useHub } from '../hub-provider';
 import { ModalDialog } from './modal-dialog';
 
@@ -20,7 +29,7 @@ export function ResumeModal() {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
         <div>
           <h3 id="resume-modal-title" className="font-display text-base font-bold text-ink">
-            Hrishikesh Bharti — Formatted Curriculum Vitae
+            {resumeHeadline.name} — Formatted Curriculum Vitae
           </h3>
           <p className="text-xs text-muted">Print-ready A4 layout • Save as PDF or copy plain text</p>
         </div>
@@ -73,23 +82,20 @@ export function ResumeModal() {
       >
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-hairline pb-3">
           <div>
-            <h2 className="font-display text-xl font-extrabold text-ink">HRISHIKESH BHARTI</h2>
-            <div className="text-xs font-semibold text-brand">SOFTWARE DEVELOPER</div>
+            <h2 className="font-display text-xl font-extrabold uppercase text-ink">{resumeHeadline.name}</h2>
+            <div className="text-xs font-semibold uppercase text-brand">{resumeHeadline.title}</div>
           </div>
           <div className="space-y-0.5 text-[11px] sm:text-right">
-            <div>+91-7209739906 | hrishikesh.bharti.dev@gmail.com</div>
+            <div>
+              {profileLinks.phone} | {profileLinks.email}
+            </div>
             <div>linkedin.com/in/rishikesh-bharti | github.com/hkbharti</div>
           </div>
         </div>
 
         <div>
           <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Summary</div>
-          <p className="mt-1">
-            Java Software Engineer with 2+ years at Tata Consultancy Services, focused on backend development with Java
-            and Spring Boot. I write clean, scalable Java code, work confidently with SQL and Linux, and handle DevOps
-            automation and CI/CD pipelines using Jenkins and Docker for reliable releases. I also bring a working
-            knowledge of AI and ML to build smarter, future-ready solutions.
-          </p>
+          <p className="mt-1">{resumeHeadline.summary}</p>
         </div>
 
         <div>
@@ -106,56 +112,60 @@ export function ResumeModal() {
         <div>
           <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Experience</div>
           <div className="mt-2 space-y-3">
-            <div>
-              <div className="flex flex-wrap justify-between font-semibold text-ink">
-                <span>Associate Software Engineer — Tata Consultancy Services</span>
-                <span className="text-[11px] text-muted">Aug 2024 – Present | Gurugram, India</span>
+            {experience.map((job) => (
+              <div key={job.company}>
+                <div className="flex flex-wrap justify-between font-semibold text-ink">
+                  <span>
+                    {job.role} — {job.company}
+                  </span>
+                  <span className="text-[11px] text-muted">
+                    {job.dates} | {job.location}
+                  </span>
+                </div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {job.highlights.map((h) => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
               </div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                <li>Optimized Java services for performance and scalability, reaching 99% reliability in production.</li>
-                <li>Developed archival features for a client-side application, improving long-term data retention.</li>
-                <li>Built and integrated automation jobs in Jenkins to run tests and verify bug fixes automatically.</li>
-                <li>Automated deployment workflows with Bash scripting, cutting manual effort by 40%.</li>
-                <li>Accelerated release cycles by 30% through streamlined CI/CD practices.</li>
-                <li>Maintained zero-downtime CI/CD pipelines using Jenkins and Docker.</li>
-                <li>Partnered with QA and DevOps teams to keep production deployments stable and predictable.</li>
-                <li>Monitored automation logs and reporting to catch and resolve issues early.</li>
-                <li>Recognized with &ldquo;Team of the Year - QA&rdquo; and &ldquo;Delivery Team of the Year&rdquo; awards.</li>
-              </ul>
-            </div>
+            ))}
+          </div>
+        </div>
 
-            <div>
-              <div className="flex flex-wrap justify-between font-semibold text-ink">
-                <span>Software Development Intern — MetaBrix Labs</span>
-                <span className="text-[11px] text-muted">Nov 2023 – Mar 2024 | Hyderabad, India</span>
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Projects</div>
+          <div className="mt-2 space-y-2.5">
+            {featuredProjectsResume.map((proj) => (
+              <div key={proj.slug}>
+                <div className="flex flex-wrap justify-between font-semibold text-ink">
+                  <span>{proj.name}</span>
+                  <span className="text-[10.5px] font-normal italic text-brand">{proj.stack.join(', ')}</span>
+                </div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {proj.bullets.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
               </div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                <li>Built full-stack web testing solutions from scratch, cutting environment setup time by 40%.</li>
-                <li>Expanded automated test coverage to catch more issues before release.</li>
-              </ul>
-            </div>
+            ))}
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 border-t border-hairline pt-3 sm:grid-cols-2">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Education</div>
-            <div className="mt-1 font-semibold text-ink">Lovely Professional University (2020–2024)</div>
-            <div>B.Tech — Computer Science • GPA: 7.89/10 • Jalandhar, India</div>
-            <div>Coursework: Machine Learning, Artificial Intelligence, DBMS</div>
+            <div className="mt-1 font-semibold text-ink">{education.institution}</div>
+            <div>{education.degree}</div>
+            <div>{education.details}</div>
+            <div>{education.coursework}</div>
           </div>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Projects &amp; Certifications</div>
-            <div className="mt-1 space-y-1">
-              {featuredProjectsResume.map((proj) => (
-                <div key={proj.name}>
-                  <strong className="text-ink">{proj.name}:</strong> {proj.stack.slice(0, 5).join(', ')} ({proj.dates})
-                </div>
-              ))}
+            <div className="text-[11px] font-bold uppercase tracking-wider text-ink">Certifications &amp; Languages</div>
+            <div className="mt-1">
+              <strong className="text-ink">Certifications:</strong> {certifications.join(', ')}
             </div>
             <div className="mt-1">
-              <strong className="text-ink">Certifications:</strong> DSA (Self-Paced), NLP, DBMS •{' '}
-              <strong className="text-ink">Languages:</strong> English, Hindi
+              <strong className="text-ink">Languages:</strong> {spokenLanguages.join(', ')}
             </div>
           </div>
         </div>

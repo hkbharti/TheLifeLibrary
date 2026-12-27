@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, ExternalLink, FolderGit2, Pencil, Scale } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, ExternalLink, FolderGit2, Pencil, Scale, Sparkles } from 'lucide-react';
 import { ASCII_BLUEPRINT_FULL } from '../../../lib/hub-data';
 import { ownerSession } from '../../../lib/owner';
 import { getAdrsForProject } from '../../../lib/project-adrs';
+import { getOwnerInterviewQasForProject } from '../../../lib/project-interview-qa.server';
+import { getUniqueHighlightsForProject } from '../../../lib/project-unique-features';
 import { getProjectBySlug } from '../../../lib/projects';
 import CpuVisualizer from '../../../components/cpu-visualizer';
+import { ProjectInterviewPrep } from '../../../components/project-interview-prep';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +59,9 @@ export default async function ProjectDetailPage({
   const project = await getProjectBySlug(slug, isOwner);
   if (!project) notFound();
   const adrs = getAdrsForProject(project.slug);
+  const uniqueHighlights = getUniqueHighlightsForProject(project.slug);
+  // Strictly server-gated: public visitors never receive private interview Q&A payloads.
+  const ownerInterviewQas = isOwner ? getOwnerInterviewQasForProject(project.slug) : [];
 
   return (
     <article className="animate-view space-y-6">
@@ -229,6 +235,42 @@ export default async function ProjectDetailPage({
         </section>
       )}
 
+      {uniqueHighlights.length > 0 && (
+        <section className="space-y-4 rounded-2xl border border-mastery/30 bg-surface p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-mastery">
+                <Sparkles className="h-3.5 w-3.5" />
+                What Makes This Project Unique
+              </div>
+              <h2 className="mt-0.5 font-display text-base font-bold text-ink">
+                Distinctive Engineering Implementations &amp; Deep Technical Highlights
+              </h2>
+            </div>
+            <span className="rounded-md border border-hairline bg-obsidian px-2.5 py-1 font-mono text-[10.5px] text-muted">
+              {uniqueHighlights.length} Key Implementations
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {uniqueHighlights.map((item) => (
+              <div key={item.title} className="flex flex-col justify-between space-y-2.5 rounded-xl border border-hairline bg-obsidian p-4">
+                <div className="space-y-1.5">
+                  <span className="inline-block rounded bg-mastery/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-mastery">
+                    {item.badge}
+                  </span>
+                  <h3 className="font-display text-sm font-bold text-ink">{item.title}</h3>
+                  <p className="text-xs leading-relaxed text-muted">{item.explanation}</p>
+                </div>
+                <div className="rounded-lg border border-hairline bg-surface/70 px-3 py-1.5 text-[11px] text-brand">
+                  <strong>Verification:</strong> {item.proof}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {adrs.length > 0 && (
         <section className="space-y-4 rounded-2xl border border-brand/30 bg-surface p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -277,6 +319,11 @@ export default async function ProjectDetailPage({
           </div>
         </section>
       )}
+
+      {/* Owner-Only Private Interview Q&A Bank — completely omitted for public visitors */}
+      {isOwner && ownerInterviewQas.length > 0 && (
+        <ProjectInterviewPrep projectTitle={project.title} items={ownerInterviewQas} />
+      )}
       {project.relatedNotes && project.relatedNotes.length > 0 && (
         <section className="rounded-2xl border border-hairline bg-surface p-6">
           <div className="flex items-center gap-2">
@@ -303,6 +350,11 @@ export default async function ProjectDetailPage({
             ))}
           </div>
         </section>
+      )}
+
+      {/* Owner-Only Private Interview Q&A Bank — completely omitted for public visitors */}
+      {isOwner && ownerInterviewQas.length > 0 && (
+        <ProjectInterviewPrep projectTitle={project.title} items={ownerInterviewQas} />
       )}
     </article>
   );

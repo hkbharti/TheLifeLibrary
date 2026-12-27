@@ -22,17 +22,14 @@ import {
   Phone,
   RefreshCw,
   Rocket,
-  Search,
   ShieldCheck,
   Sparkles,
   SquareTerminal,
   Terminal,
   Timer,
-  Zap,
 } from 'lucide-react';
 import {
   ASCII_BLUEPRINT_COMPACT,
-  buildSemanticMatches,
   type BookItem,
   type HabitTrack,
   type HeatmapDay,
@@ -41,6 +38,7 @@ import {
   certifications,
   education,
   experience,
+  resumeHeadline,
   skillGroups,
   spokenLanguages,
 } from '../lib/portfolio';
@@ -104,7 +102,6 @@ export default function OverviewWorkspace({
     habits: ctxHabits,
     heatmapData: ctxHeatmapData,
     libraryHydrated,
-    setBriefOpen,
     setArchModal,
     setResumeOpen,
     setAdminModal,
@@ -118,7 +115,6 @@ export default function OverviewWorkspace({
   const habits = libraryHydrated ? ctxHabits : (initialHabits ?? ctxHabits);
   const heatmapData = libraryHydrated ? ctxHeatmapData : (initialHeatmap ?? ctxHeatmapData);
 
-  const [inlineQuery, setInlineQuery] = useState('');
   const [github, setGithub] = useState<GitHubSnapshot>(initialGitHub);
   const [refreshingGithub, setRefreshingGithub] = useState(false);
   const [showInlineAscii, setShowInlineAscii] = useState(false);
@@ -196,11 +192,6 @@ export default function OverviewWorkspace({
     return Math.min(100, Math.round((actual / target) * 100));
   }, [habits]);
 
-  const inlineMatches = useMemo(
-    () => (inlineQuery.trim() ? buildSemanticMatches(inlineQuery, dsaEntries, books, isOwner).slice(0, 4) : []),
-    [inlineQuery, dsaEntries, books, isOwner]
-  );
-
   const recent112 = useMemo(() => heatmapData.slice(-112), [heatmapData]);
   const recent48 = useMemo(() => heatmapData.slice(-48), [heatmapData]);
 
@@ -270,16 +261,13 @@ export default function OverviewWorkspace({
             {/* Name, Role & Concise Summary */}
             <div className="mt-4">
               <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-                Hrishikesh Bharti
+                {resumeHeadline.name}
               </h1>
               <p className="mt-1 text-sm font-medium text-brand sm:text-base">
-                Software Developer • Java &amp; Spring Boot Backend Engineer
+                {resumeHeadline.subtitle}
               </p>
               <p className="mt-3 text-sm leading-relaxed text-muted">
-                Java Software Engineer with 2+ years at Tata Consultancy Services, focused on backend development with
-                Java and Spring Boot. I write clean, scalable Java code, work confidently with SQL and Linux, and handle
-                DevOps automation and CI/CD pipelines using Jenkins and Docker for reliable releases. I also bring a
-                working knowledge of AI and ML to build smarter, future-ready solutions.
+                {resumeHeadline.summary}
               </p>
             </div>
 
@@ -292,10 +280,10 @@ export default function OverviewWorkspace({
                 Spring Boot
               </span>
               <span className="rounded-md border border-hairline bg-obsidian px-2.5 py-1 text-[11px] text-ink">
-                PostgreSQL / MySQL
+                PostgreSQL / Flyway
               </span>
               <span className="rounded-md border border-hairline bg-obsidian px-2.5 py-1 text-[11px] text-ink">
-                Docker / Jenkins
+                Docker / Jenkins / GitHub Actions
               </span>
               <span className="rounded-md border border-progress/30 bg-progress/10 px-2.5 py-1 text-[11px] font-medium text-progress">
                 Auth0 / OIDC
@@ -313,14 +301,13 @@ export default function OverviewWorkspace({
                 View System Architecture
               </button>
 
-              <button
-                type="button"
-                onClick={() => setBriefOpen(true)}
+              <Link
+                href="/labs"
                 className="inline-flex items-center gap-2 rounded-xl border border-brand/40 bg-brand/15 px-4 py-2.5 text-xs font-semibold text-brand transition hover:bg-brand hover:text-brandInk"
               >
-                <Zap className="h-4 w-4" />
-                Quick introduction
-              </button>
+                <FlaskConical className="h-4 w-4" />
+                Live Engineering Labs
+              </Link>
 
               <button
                 type="button"
@@ -330,16 +317,6 @@ export default function OverviewWorkspace({
                 <FileText className="h-4 w-4 text-mastery" />
                 Resume / CV
               </button>
-
-              {isOwner && (
-                <Link
-                  href="/vault"
-                  className="inline-flex items-center gap-2 rounded-xl border border-mastery/40 bg-mastery/10 px-4 py-2.5 text-xs font-semibold text-mastery transition hover:bg-mastery hover:text-obsidian"
-                >
-                  <Code2 className="h-4 w-4" />
-                  Explore DSA Vault
-                </Link>
-              )}
             </div>
           </div>
 
@@ -571,115 +548,6 @@ export default function OverviewWorkspace({
           </div>
         </div>
       )}
-
-      {/* 3. INLINE ML-POWERED "ASK MY KNOWLEDGE BASE" BAR */}
-      <div className="space-y-3.5 rounded-2xl border border-brand/35 bg-surface p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-brand" />
-            <h2 className="font-display text-sm font-bold text-ink">
-              Search My Knowledge Base — Instant Keyword Search
-            </h2>
-          </div>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10.5px] font-semibold ${
-              isOwner
-                ? 'border-mastery/35 bg-mastery/15 text-mastery'
-                : 'border-brand/30 bg-brand/10 text-brand'
-            }`}
-          >
-            {isOwner ? 'FULL PRIVATE VAULT SCOPE' : 'PUBLIC OVERVIEW SCOPE'}
-          </span>
-        </div>
-
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" />
-          <input
-            type="text"
-            value={inlineQuery}
-            onChange={(e) => setInlineQuery(e.target.value)}
-            placeholder="Ask about Spring Boot & Jenkins CI/CD, TCS 99% reliability, DSA mastery, or System design books..."
-            className="w-full rounded-xl border border-hairline bg-obsidian py-3 pl-10 pr-24 text-xs text-ink placeholder-muted focus:border-brand focus:outline-none sm:text-sm"
-          />
-          {inlineQuery && (
-            <button
-              type="button"
-              onClick={() => setInlineQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-hairline bg-surface px-2 py-1 text-[10px] text-muted hover:text-ink"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="mr-1 text-muted">Try query:</span>
-          {['Spring Boot & Jenkins CI/CD', 'TCS 99% reliability', 'DSA mastery', 'System design books'].map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => setInlineQuery(q)}
-              className="rounded-lg border border-hairline bg-obsidian px-2.5 py-1 text-muted transition hover:border-brand/60 hover:text-ink"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-
-        {inlineQuery.trim() && (
-          <div className="animate-view space-y-2 border-t border-hairline pt-3.5">
-            {inlineMatches.length === 0 ? (
-              <div className="rounded-xl border border-hairline bg-obsidian p-4 text-center text-xs text-muted">
-                No vector matches found for &ldquo;<span className="text-ink">{inlineQuery}</span>&rdquo;.
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center justify-between px-1 text-[10.5px] text-muted">
-                  <span>Top {inlineMatches.length} keyword matches (pgvector semantic search planned)</span>
-                  <span className={isOwner ? 'text-mastery' : 'text-brand'}>
-                    {isOwner ? 'Full Private Access' : 'Public Overview Snippets Only'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {inlineMatches.map((m) => (
-                    <button
-                      key={`${m.type}-${m.id}`}
-                      type="button"
-                      onClick={() => navigateToTarget(m.type, m.id)}
-                      className="group rounded-xl border border-hairline bg-obsidian p-3.5 text-left transition hover:border-brand/60 hover:bg-surfaceHover"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
-                            m.type === 'book'
-                              ? 'bg-progress/15 text-progress'
-                              : m.type === 'resume'
-                              ? 'bg-mastery/15 text-mastery'
-                              : 'bg-brand/15 text-brand'
-                          }`}
-                        >
-                          {m.badge}
-                        </span>
-                        <span className="rounded border border-mastery/30 bg-mastery/10 px-1.5 py-0.5 text-[10px] font-semibold text-mastery tabular-nums">
-                          {m.score.toFixed(2)} match
-                        </span>
-                      </div>
-                      <div className="mt-1.5 font-display text-xs font-bold text-ink transition group-hover:text-brand">
-                        {m.title}
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted">{m.snippet}</p>
-                      <div className="mt-2 flex items-center justify-between text-[10px] text-muted">
-                        <span>{m.meta}</span>
-                        <span className="text-brand">{isOwner ? 'Open full note →' : 'View overview →'}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-      </div>
 
       {/* 4. PRODUCTION IMPACT KPI BENTO ROW (4 CARDS) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1364,44 +1232,7 @@ export default function OverviewWorkspace({
         </div>
       </div>
 
-      {/* 7. PUBLISHED NOTES FROM SPRING / POSTGRESQL (when live) */}
-      {liveNotes && liveNotes.length > 0 && (
-        <div className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-            <div>
-              <h2 className="font-display text-base font-bold text-ink">Published Knowledge Vault Notes</h2>
-              <p className="text-xs text-muted">
-                {isSampleMode ? 'Local example notes (HUB_API_URL unset)' : 'Live published notes served from Spring Boot & PostgreSQL'}
-              </p>
-            </div>
-            <Link href="/vault" className="text-xs font-semibold text-brand hover:underline">
-              Browse Vault →
-            </Link>
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {liveNotes.slice(0, 3).map((note) => (
-              <Link
-                key={note.slug}
-                href={`/vault/${note.slug}`}
-                className="group rounded-xl border border-hairline bg-obsidian p-3.5 transition hover:border-brand/60 hover:bg-surfaceHover"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded border border-brand/30 bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-brand">
-                    {note.topic}
-                  </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-muted transition group-hover:text-brand" />
-                </div>
-                <div className="mt-2 font-display text-xs font-bold text-ink group-hover:text-brand">
-                  {note.title}
-                </div>
-                <p className="mt-1 line-clamp-2 text-[11px] text-muted">{note.body}</p>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 8. PROJECTS & LIVE SIMULATORS */}
+      {/* 7. PROJECTS & LIVE SIMULATORS */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
