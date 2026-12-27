@@ -9,6 +9,7 @@ import {
   Download,
   FileText,
   Flame,
+  FlaskConical,
   FolderGit2,
   GraduationCap,
   LayoutGrid,
@@ -29,6 +30,7 @@ import { useHub } from './hub-provider';
 const NAV_TABS = [
   { href: '/', label: 'Overview', ownerOnly: false, icon: LayoutGrid },
   { href: '/projects', label: 'Projects', ownerOnly: false, icon: FolderGit2 },
+  { href: '/labs', label: 'Labs', ownerOnly: false, icon: FlaskConical },
   { href: '/vault', label: 'Vault', ownerOnly: false, icon: Code2 },
   { href: '/books', label: 'Books', ownerOnly: false, icon: BookOpen },
   { href: '/resume', label: 'Résumé', ownerOnly: false, icon: FileText },
