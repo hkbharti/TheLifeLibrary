@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, ExternalLink, FolderGit2, Pencil } from 'lucide-react';
@@ -7,6 +8,35 @@ import { getProjectBySlug } from '../../../lib/projects';
 import CpuVisualizer from '../../../components/cpu-visualizer';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const project = await getProjectBySlug(slug, false);
+  if (!project) {
+    return { title: 'Project Case Study | Hrishikesh Bharti' };
+  }
+  const description = project.tagline ? `${project.tagline} — ${project.summary}` : project.summary;
+  return {
+    title: `${project.title} | Hrishikesh Bharti`,
+    description,
+    openGraph: {
+      title: `${project.title} | Hrishikesh Bharti`,
+      description,
+      type: 'article',
+      images: project.screenshotUrl ? [project.screenshotUrl] : ['/opengraph-image'],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${project.title} | Hrishikesh Bharti`,
+      description,
+      images: project.screenshotUrl ? [project.screenshotUrl] : ['/opengraph-image'],
+    },
+  };
+}
 
 export default async function ProjectDetailPage({
   params,

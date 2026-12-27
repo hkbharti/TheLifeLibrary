@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import { api, ownerSession } from '../lib/owner';
+import { education, profileLinks, skillGroups } from '../lib/portfolio';
 import { HubProvider } from '../components/hub-provider';
 import SiteHeader from '../components/site-header';
 import SiteFooter from '../components/site-footer';
@@ -35,12 +36,51 @@ export const viewport: Viewport = {
   ],
 };
 
+const siteUrl = process.env.HUB_WEB_URL || profileLinks.website;
+const siteTitle = 'Hrishikesh Bharti — Java 21 / Spring Boot / Full-Stack Portfolio & Knowledge Hub';
+const siteDescription =
+  'Software Developer (TCS) specializing in Java 21, Spring Boot 4, PostgreSQL 16, CI/CD automation, and applied ML. Interactive architecture blueprints, live CPU Scheduling Visualizer, DSA vault, and curated bookshelf.';
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.HUB_WEB_URL || 'http://127.0.0.1:3000'),
+  metadataBase: new URL(siteUrl),
   applicationName: 'TheLifeLibrary',
-  title: 'Hrishikesh Bharti — Java / Spring Boot / ML Portfolio & Knowledge Hub',
-  description:
-    'Software Developer specializing in Java, Spring Boot, CI/CD automation, and applied ML. Interactive portfolio, DSA vault, bookshelf, and consistency tracker.',
+  title: siteTitle,
+  description: siteDescription,
+  authors: [{ name: 'Hrishikesh Bharti', url: profileLinks.github }],
+  creator: 'Hrishikesh Bharti',
+  keywords: [
+    'Hrishikesh Bharti',
+    'Java Software Engineer',
+    'Spring Boot',
+    'PostgreSQL',
+    'Full-Stack Portfolio',
+    'System Design',
+    'CI/CD',
+    'Docker',
+    'Next.js',
+  ],
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: siteUrl,
+    siteName: 'TheLifeLibrary — Hrishikesh Bharti',
+    title: siteTitle,
+    description: siteDescription,
+    images: [
+      {
+        url: '/opengraph-image',
+        width: 1200,
+        height: 630,
+        alt: 'Hrishikesh Bharti — Java / Spring Boot / Full-Stack Engineering Portfolio',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: siteTitle,
+    description: siteDescription,
+    images: ['/opengraph-image'],
+  },
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
@@ -54,6 +94,39 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
+};
+
+const personJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Person',
+      name: 'Hrishikesh Bharti',
+      jobTitle: 'Associate Software Engineer (Java / Spring Boot)',
+      url: siteUrl,
+      email: `mailto:${profileLinks.email}`,
+      sameAs: [profileLinks.github, profileLinks.linkedin],
+      worksFor: {
+        '@type': 'Organization',
+        name: 'Tata Consultancy Services',
+      },
+      alumniOf: {
+        '@type': 'CollegeOrUniversity',
+        name: education.institution,
+      },
+      knowsAbout: skillGroups.flatMap((g) => g.items),
+    },
+    {
+      '@type': 'WebSite',
+      name: 'TheLifeLibrary',
+      url: siteUrl,
+      description: siteDescription,
+      author: {
+        '@type': 'Person',
+        name: 'Hrishikesh Bharti',
+      },
+    },
+  ],
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -77,6 +150,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             __html:
               "try { const t = localStorage.getItem('hub-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}",
           }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd) }}
         />
       </head>
       <body className="flex min-h-screen flex-col bg-obsidian text-ink selection:bg-brand/25 selection:text-ink">

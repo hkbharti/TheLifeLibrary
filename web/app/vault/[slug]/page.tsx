@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, Link2, Tag } from 'lucide-react';
@@ -7,6 +8,35 @@ import { CodeBlock, MarkdownProse } from '../../../components/rich-content';
 import VaultExportButton from '../../../components/vault-export-button';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const note = await getNoteForViewer(slug, false);
+  if (!note) {
+    return { title: 'Knowledge Vault Note | Hrishikesh Bharti' };
+  }
+  const summary = note.body.replace(/\s+/g, ' ').trim().slice(0, 160);
+  return {
+    title: `${note.title} | Hrishikesh Bharti`,
+    description: `${note.topic}${note.difficulty ? ` (${note.difficulty})` : ''} — ${summary}`,
+    openGraph: {
+      title: `${note.title} | Knowledge Vault`,
+      description: summary,
+      type: 'article',
+      images: ['/opengraph-image'],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${note.title} | Knowledge Vault`,
+      description: summary,
+      images: ['/opengraph-image'],
+    },
+  };
+}
 
 export default async function NoteDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
