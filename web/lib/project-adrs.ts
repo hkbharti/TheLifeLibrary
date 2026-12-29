@@ -9,6 +9,56 @@ export type ArchitectureDecision = {
 };
 
 export const PROJECT_ADRS: Record<string, ArchitectureDecision[]> = {
+  'sentinel-ledger': [
+    {
+      id: 'ADR-01',
+      title: 'Hot-Path Java 21 ONNX Runtime vs. Synchronous Python ML Microservice',
+      status: 'Accepted',
+      context:
+        'Banking payment authorization demands sub-25ms P99 latency and high concurrency, whereas calling a Python FastAPI service on every transaction adds network serialization, GIL contention, and tail-latency spikes.',
+      decision:
+        'Export trained LightGBM + Isolation Forest models to ONNX and execute inference in-process inside the Java 21 Spring Boot JVM on Virtual Threads, isolating Python FastAPI strictly to the ~2% cold-path TreeSHAP/PSI worker.',
+      alternativesRejected: 'Calling Python FastAPI synchronously for 100% of transactions; rewriting LightGBM trees manually in Java.',
+      tradeoff:
+        'Requires maintaining a strict Python-to-Java feature & ONNX parity CI gate (7.34e-8 max diff), in exchange for 18.96 ms P99 latency and 1,439.8 TPS throughput.',
+    },
+    {
+      id: 'ADR-02',
+      title: 'PostgreSQL pgvector + tsvector Hybrid RRF over Standalone Vector DB',
+      status: 'Accepted',
+      context:
+        'Compliance SAR drafting needs both semantic policy retrieval and exact regulatory code matching (e.g., FinCEN / AML thresholds) alongside ACID risk ledgers and SHAP JSONB.',
+      decision:
+        'Store policy embeddings (pgvector), lexical tsvector indexes, and ACID risk assessments in one Flyway-managed PostgreSQL 16 database, fusing rankings with Reciprocal Rank Fusion (RRF).',
+      alternativesRejected: 'Pinecone / Milvus / Qdrant as a second distributed store requiring cross-DB sync.',
+      tradeoff:
+        'Eliminates distributed sync lag and improves retrieval from 0.9583 MRR (vector-only) to 1.00 MRR (Hybrid RRF) with zero extra infra cost.',
+    },
+    {
+      id: 'ADR-03',
+      title: 'Chronological Time-Based Split & PR-AUC Calibration at <=1% FPR',
+      status: 'Accepted',
+      context:
+        'Fraud datasets are heavily class-imbalanced (<1% fraud) and evolve over time; random train/test splits leak future fraud patterns and accuracy/ROC-AUC hide unacceptable false declines.',
+      decision:
+        'Enforce a strict chronological 70/15/15 split, optimize for PR-AUC (0.9428), and calibrate REVIEW/BLOCK thresholds against a hard <=1% False Positive Rate constraint.',
+      alternativesRejected: 'Random K-fold splitting; optimizing raw accuracy or F1 without FPR caps.',
+      tradeoff:
+        'Harder offline evaluation bar, but directly mirrors real production banking fraud economics (94.12% recall at 0.755% FPR).',
+    },
+    {
+      id: 'ADR-04',
+      title: 'Deterministic SAR Fallback Alongside Gemini LLM Copilot',
+      status: 'Accepted',
+      context:
+        'External LLM APIs can throttle, time out, or hit quota limits during live compliance investigations.',
+      decision:
+        'Pair the Gemini SAR Copilot with a deterministic template generator grounded in the exact TreeSHAP top drivers and retrieved compliance policy citations.',
+      alternativesRejected: 'Failing the analyst investigation drawer with HTTP 502 whenever the LLM provider errors.',
+      tradeoff:
+        'Guarantees 100% uptime for SAR drafting and auditable regulatory citations even during external AI outages.',
+    },
+  ],
   'personal-knowledge-hub': [
     {
       id: 'ADR-01',

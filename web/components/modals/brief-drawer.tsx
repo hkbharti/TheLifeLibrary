@@ -76,9 +76,9 @@ export function BriefDrawer() {
               Java 21
             </span>
             <span className="rounded-md border border-mastery/30 bg-mastery/10 px-2.5 py-1 text-[11px] text-mastery">
-              Spring Boot &amp; OIDC
+              Spring Boot &amp; ONNX
             </span>
-            {['PostgreSQL & Flyway', 'Docker & Jenkins CI/CD', 'GitHub Actions', 'Linux & Bash', 'Next.js & TypeScript', 'Python / YOLO / DeepSORT'].map(
+            {['PostgreSQL (pgvector)', 'LightGBM / TreeSHAP / RAG', 'Docker & Jenkins CI/CD', 'GitHub Actions', 'Next.js & FastAPI', 'Linux & Bash'].map(
               (item) => (
                 <span
                   key={item}

@@ -6,6 +6,43 @@ export type UniqueHighlight = {
 };
 
 export const PROJECT_UNIQUE_HIGHLIGHTS: Record<string, UniqueHighlight[]> = {
+  'sentinel-ledger': [
+    {
+      badge: 'Hot-Path Inference',
+      title: 'In-Process Java 21 ONNX Runtime on Virtual Threads (<20ms P99)',
+      explanation:
+        'Scores 100% of incoming banking transactions directly inside the Java 21 / Spring Boot JVM using ONNX Runtime (LightGBM + Isolation Forest) on Virtual Threads—eliminating cross-service Python HTTP hops on the synchronous payment hot path.',
+      proof: 'Benchmarked at 7.95 ms P50, 18.96 ms P99, and 1,439.8 TPS concurrent throughput.',
+    },
+    {
+      badge: 'Cross-Language Parity',
+      title: '7.34e-8 Python-to-Java ONNX Numerical Parity Gate in CI',
+      explanation:
+        'Training/serving skew silently destroys ML systems in production. Automated pytest + JUnit 5 golden-fixture gates verify that Java 21 ONNX predictions match Python LightGBM outputs within 7.34e-8 max absolute difference before every release.',
+      proof: 'Enforced across 20 golden transaction fixtures in automated pytest + mvn verify CI gates.',
+    },
+    {
+      badge: 'Explainability & Drift',
+      title: 'Cold-Path Exact TreeSHAP Attributions + PSI Drift Monitoring',
+      explanation:
+        'Only the ~1–3% flagged REVIEW/BLOCK alerts invoke the lightweight Python FastAPI worker to compute exact per-feature TreeSHAP risk attributions (stored as PostgreSQL JSONB) and monitor Population Stability Index (PSI) data drift.',
+      proof: 'Gives banking compliance analysts auditable reason codes without adding 1ms to approved payments.',
+    },
+    {
+      badge: 'Hybrid RAG Compliance',
+      title: 'pgvector + tsvector Reciprocal Rank Fusion (RRF) SAR Copilot',
+      explanation:
+        'Combines semantic pgvector cosine retrieval with lexical PostgreSQL tsvector keyword search via Reciprocal Rank Fusion inside one Flyway-versioned database, grounding Suspicious Activity Report (SAR) drafts with a deterministic fallback if the LLM is unavailable.',
+      proof: 'Achieves 100% Recall@3 & 1.00 MRR (beating 0.9583 vector-only retrieval).',
+    },
+    {
+      badge: 'Leakage-Free ML',
+      title: 'Chronological Time-Split Training Calibrated at <=1% FPR',
+      explanation:
+        'Financial transactions are split strictly chronologically (70% train / 15% validation / 15% test) to eliminate future-leakage bias, with decision thresholds tuned explicitly to stay under a strict 1% False Positive Rate banking SLA.',
+      proof: '0.9428 Test PR-AUC, 0.9981 ROC-AUC, and 94.12% fraud recall at 0.755% FPR.',
+    },
+  ],
   'personal-knowledge-hub': [
     {
       badge: 'Security Architecture',

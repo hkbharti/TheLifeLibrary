@@ -54,8 +54,8 @@ curl -fsS "${API_BASE}/api/public/habits/heatmap" | grep -q '"dsa":' || {
   exit 1
 }
 
-curl -fsS "${API_BASE}/api/public/telemetry" | grep -q '"latestMigration":"V25"' || {
-  echo "ERROR: Expected Flyway V25 telemetry from /api/public/telemetry" >&2
+curl -fsS "${API_BASE}/api/public/telemetry" | grep -q '"latestMigration":"V26"' || {
+  echo "ERROR: Expected Flyway V26 telemetry from /api/public/telemetry" >&2
   exit 1
 }
 

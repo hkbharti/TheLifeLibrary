@@ -39,7 +39,7 @@ class ObservabilityAndLabsTest {
             assertTrue(telemetry.headers().firstValue("X-RateLimit-Remaining").isPresent());
             assertTrue(telemetry.body().contains("\"status\":\"UP\""));
             assertTrue(telemetry.body().contains("\"engine\":\"PostgreSQL"));
-            assertTrue(telemetry.body().contains("\"latestMigration\":\"V25\""));
+            assertTrue(telemetry.body().contains("\"latestMigration\":\"V26\""));
             assertTrue(telemetry.body().contains("\"errorFormat\":\"RFC 7807 ProblemDetail\""));
 
             // 2. Unknown project returns standardized RFC 7807 ProblemDetail + generated X-Request-Id

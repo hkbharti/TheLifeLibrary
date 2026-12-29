@@ -11,6 +11,74 @@ export type InterviewQaItem = {
 };
 
 const PROJECT_INTERVIEW_QAS: Record<string, InterviewQaItem[]> = {
+  'sentinel-ledger': [
+    {
+      id: 'sl-1',
+      category: 'Architecture',
+      difficulty: 'Senior',
+      question:
+        'Why did you run ONNX Runtime in-process inside Java 21 instead of just putting LightGBM behind a Python FastAPI endpoint?',
+      answer:
+        'In banking fraud scoring, 97–99% of transactions are legitimate and sit on the synchronous payment authorization hot path where P99 latency must stay under 25–50 ms. Calling Python over HTTP for every payment adds JSON serialization, network RTT, and Python GIL bottlenecks. By exporting LightGBM and Isolation Forest to ONNX and running inference in-process inside Java 21 Virtual Threads, I achieved 7.95 ms P50, 18.96 ms P99, and 1,439.8 TPS—while isolating Python FastAPI strictly to the ~2% cold path for exact TreeSHAP explanations and PSI drift checks.',
+      followUpTrap:
+        'Expect: "How do you prevent native memory leaks with ONNX Runtime JNI in Java?" Answer: Always reuse a single thread-safe OrtSession per model across requests, wrap per-request OnnxTensor and OrtSession.Result objects in try-with-resources so native C++ buffers free deterministically, and never recreate OrtEnvironment per call.',
+    },
+    {
+      id: 'sl-2',
+      category: 'Deep Dive',
+      difficulty: 'Grill-Me',
+      question:
+        'How did you prove your Java 21 ONNX scoring produces the exact same probabilities as Python LightGBM (7.34e-8 parity)?',
+      answer:
+        'Training/serving skew is the #1 silent killer of ML systems—differences in feature order, null handling, float32 vs float64 casting, or categorical encoding can silently invert fraud decisions. I exported 20 golden test transactions with their exact Python LightGBM probabilities and feature vectors into CI fixtures. On every build, pytest validates the Python pipeline and JUnit 5 loads the exact ONNX artifact in Java 21 and asserts max absolute error < 1e-5 (measured 7.34e-8). Any feature or export mismatch breaks CI immediately.',
+      followUpTrap:
+        'Expect: "Why isn\'t the difference literally 0.0?" Answer: Floating-point SIMD evaluation order and float32 tensor quantization in ONNX Runtime vs Python float64 introduce ~1e-8 IEEE-754 rounding noise, which is orders of magnitude below decision thresholds.',
+    },
+    {
+      id: 'sl-3',
+      category: 'Deep Dive',
+      difficulty: 'Senior',
+      question:
+        'Why did you evaluate SentinelLedger on PR-AUC (0.9428) and Recall @ <=1% FPR (94.12% at 0.755% FPR) instead of standard Accuracy or ROC-AUC?',
+      answer:
+        'Fraud is a rare-event problem (<1% positive class). A dumb model predicting "not fraud" for every transaction gets >99% accuracy, and ROC-AUC looks overly optimistic because the huge true-negative count keeps the False Positive Rate denominator tiny. PR-AUC focuses strictly on Precision vs. Recall of the minority fraud class, and calibrating at <=1% FPR directly reflects banking business economics—blocking too many legitimate cards destroys customer trust and costs more than the fraud prevented.',
+      followUpTrap:
+        'Expect: "Why did you insist on a chronological 70/15/15 split?" Answer: Random splits leak future fraud patterns and account velocity statistics into training, artificially inflating offline PR-AUC while failing on real future transactions.',
+    },
+    {
+      id: 'sl-4',
+      category: 'Database',
+      difficulty: 'Senior',
+      question:
+        'Why did Hybrid RAG (pgvector + tsvector with Reciprocal Rank Fusion) beat pure vector search (1.00 MRR vs. 0.9583) for compliance SAR drafting?',
+      answer:
+        'Dense vector embeddings excel at semantic paraphrasing ("unusual offshore wire structuring"), but they frequently blur exact regulatory identifiers, policy codes, dollar thresholds ($10,000 CTR), and domain acronyms. PostgreSQL tsvector lexical search nails exact term matches. Combining both ranked lists via Reciprocal Rank Fusion — score(d) = sum(1 / (k + rank_i(d))) with k=60 — requires zero manual weight tuning and lifted retrieval to 100% Recall@3 and 1.00 MRR inside a single ACID PostgreSQL database.',
+      followUpTrap:
+        'Expect: "How do you prevent the LLM SAR Copilot from hallucinating policy citations or failing during an API outage?" Answer: Every prompt is strictly grounded in top-K RRF chunks with mandatory policy IDs, and if the Gemini API times out or rate-limits, the backend falls back to a deterministic SAR template populated directly from the transaction\'s TreeSHAP top drivers and retrieved policy citations.',
+    },
+    {
+      id: 'sl-5',
+      category: 'Architecture',
+      difficulty: 'Senior',
+      question:
+        'How does Population Stability Index (PSI) detect model drift in SentinelLedger, and what actions trigger when PSI crosses thresholds?',
+      answer:
+        'PSI compares the distribution of incoming production feature/score buckets against the training baseline: PSI = sum((actual% - expected%) * ln(actual% / expected%)). Standard banking thresholds are: PSI < 0.10 (stable), 0.10–0.25 (moderate shift — alert data science team), and > 0.25 (significant drift — retrain model and recalibrate FPR threshold). Running PSI checks on the cold path flags covariate shift long before delayed chargeback labels arrive weeks later.',
+      followUpTrap:
+        'Expect: "Why not wait for ground-truth fraud labels to detect drift?" Answer: In banking, cardholder chargebacks and fraud investigations often arrive 30–60 days after the transaction; PSI detects input/score distribution shift in near real time.',
+    },
+    {
+      id: 'sl-6',
+      category: 'Concurrency',
+      difficulty: 'Core',
+      question:
+        'How do Java 21 Virtual Threads help SentinelLedger\'s scoring throughput, and where do they NOT help?',
+      answer:
+        'Virtual Threads shine when a request performs blocking I/O—writing the risk assessment to PostgreSQL (Neon), executing Hybrid RAG queries, or calling the cold-path FastAPI worker—because the JVM unmounts the virtual thread during I/O instead of tying up a 200-thread Tomcat platform pool. However, ONNX Runtime inference itself is CPU-bound native execution, so we still bound CPU concurrency (via ONNX intra-op thread config and HikariCP pool sizing) so CPU cores aren\'t oversubscribed under burst load.',
+      followUpTrap:
+        'Expect: "What happens in Java 21 if a synchronized block wraps a JDBC call on a Virtual Thread?" Answer: Carrier thread pinning—use ReentrantLock or lock-free patterns around I/O until Java 24 JEP 491.',
+    },
+  ],
   'personal-knowledge-hub': [
     {
       id: 'tll-1',

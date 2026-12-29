@@ -63,6 +63,39 @@ export type ProjectPayload = {
 
 export const FALLBACK_PROJECTS: ProjectItem[] = [
   {
+    id: 0,
+    slug: 'sentinel-ledger',
+    title: 'SentinelLedger — Real-Time Banking Fraud & Compliance AI',
+    tagline:
+      'Java 21 / Spring Boot in-process ONNX fraud scoring + TreeSHAP explainability + PostgreSQL pgvector Hybrid RAG SAR Copilot',
+    category: 'FLAGSHIP AI / ML + JAVA SYSTEM',
+    collectionName: 'Core Systems',
+    statusLabel: 'LIVE ON RENDER',
+    timeframe: '2026 – Present',
+    metricBadge: '0.9428 PR-AUC • 18.96 ms P99',
+    summary:
+      'End-to-end production banking fraud detection and explainable compliance platform pairing a low-latency Java 21 / Spring Boot in-process ONNX Runtime scoring engine (LightGBM + Isolation Forest on Virtual Threads) with a Python FastAPI TreeSHAP & PSI drift worker, a PostgreSQL pgvector + tsvector Hybrid RAG SAR Copilot, and a live Next.js Analyst Risk Console.',
+    problem:
+      'Banking payment rails require sub-25ms fraud decisions on highly imbalanced transaction streams while regulators require plain-English adverse-action explanations (TreeSHAP) and policy-cited Suspicious Activity Reports (SARs) without putting slow LLMs on the hot path.',
+    architecture:
+      'Hot Path (100% traffic): Java 21 Virtual Threads + Spring Boot compute 14 causal banking & rolling SQL velocity features and execute exported 338 KB LightGBM + 877 KB Isolation Forest ONNX models in-process inside the JVM (7.34e-8 Python-to-Java parity). Cold Path (~2% flagged alerts): FastAPI computes exact TreeSHAP attributions and PSI drift, while a single-CTE PostgreSQL pgvector + tsvector Reciprocal Rank Fusion query retrieves AML policies for grounded SAR drafting with deterministic fallback.',
+    outcomes: [
+      '0.9428 chronological test PR-AUC, 94.12% fraud recall at 0.755% FPR, and 7.34e-8 Python-to-Java ONNX parity gated via pytest + JUnit 5 in GitHub Actions',
+      '1,439–1,811 TPS and 18.96 ms P99 latency across 2,000 concurrent Java 21 Virtual Threads scoring calls',
+      '100% Recall@3 / 1.00 MRR Hybrid RRF compliance policy retrieval (vs. 0.9583 vector-only), deployed live on Render + Neon PostgreSQL 16 (pgvector)',
+    ],
+    techStack: ['Java 21', 'Spring Boot', 'ONNX Runtime', 'Python', 'LightGBM', 'TreeSHAP', 'FastAPI', 'PostgreSQL (pgvector)', 'Flyway', 'Next.js', 'Docker'],
+    previewType: 'architecture',
+    previewSnippet: null,
+    repoUrl: 'https://github.com/hkbharti/sentinel-ledger',
+    demoUrl: 'https://sentinel-ledger-web.onrender.com',
+    featured: true,
+    sortOrder: 5,
+    published: true,
+    publishedAt: '2026-12-27T00:00:00Z',
+    updatedAt: '2026-12-29T00:00:00Z',
+  },
+  {
     id: 1,
     slug: 'personal-knowledge-hub',
     title: 'TheLifeLibrary — Full-Stack Portfolio, Knowledge Vault & Life OS',
