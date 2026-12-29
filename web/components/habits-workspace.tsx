@@ -106,6 +106,7 @@ export default function HabitsWorkspace({
     updateHabit,
     deleteHabit,
     resetHabit,
+    hardResetAllHabits,
     setAdminModal,
     showToast,
   } = useHub();
@@ -136,6 +137,13 @@ export default function HabitsWorkspace({
   const [resetMode, setResetMode] = useState<'all' | 'from_date' | 'until_date'>('all');
   const [resetCutoffDate, setResetCutoffDate] = useState(() => isoDateOffset(0));
   const [resetting, setResetting] = useState(false);
+
+  // Hard Reset ALL Habits (Password-Protected) Modal state
+  const [hardResetOpen, setHardResetOpen] = useState(false);
+  const [hardResetPassword, setHardResetPassword] = useState('');
+  const [hardResetDeleteTracks, setHardResetDeleteTracks] = useState(false);
+  const [hardResetError, setHardResetError] = useState<string | null>(null);
+  const [hardResetting, setHardResetting] = useState(false);
 
   // Session History & Backdate Modal state
   const [sessionsHabit, setSessionsHabit] = useState<HabitTrack | null>(null);
@@ -420,14 +428,30 @@ export default function HabitsWorkspace({
                 Tap any habit below to log today in 1 second — or click &ldquo;+ Add / Log&rdquo; for notes, moods &amp; backdating.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setAdminModal('habit')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-mastery px-3 py-1.5 text-xs font-semibold text-obsidian transition hover:opacity-90"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add / Custom Log
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAdminModal('habit')}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-mastery px-3 py-1.5 text-xs font-semibold text-obsidian transition hover:opacity-90"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add / Custom Log
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHardResetPassword('');
+                  setHardResetDeleteTracks(false);
+                  setHardResetError(null);
+                  setHardResetOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500 hover:text-white"
+                title="Password-protected Hard Reset of all habit records"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Hard Reset All
+              </button>
+            </div>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -1553,6 +1577,117 @@ export default function HabitsWorkspace({
               </form>
               </>
             )}
+          </ModalDialog>,
+          document.body
+        )}
+
+      {/* PASSWORD-PROTECTED HARD RESET ALL HABITS MODAL */}
+      {isOwner && typeof document !== 'undefined' &&
+        createPortal(
+          <ModalDialog
+            open={hardResetOpen}
+            onClose={() => setHardResetOpen(false)}
+            canClose={!hardResetting}
+            labelledBy="hard-reset-habits-title"
+            panelClassName="w-full max-w-md overflow-hidden rounded-2xl border border-rose-500/45 bg-surface shadow-modal animate-view"
+          >
+            <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
+              <div>
+                <h2 id="hard-reset-habits-title" className="font-display text-sm font-bold text-rose-400">
+                  Hard Reset All Habit Records
+                </h2>
+                <p className="text-[11px] text-muted">Password-protected wipe to start completely from scratch</p>
+              </div>
+              <button
+                type="button"
+                disabled={hardResetting}
+                onClick={() => setHardResetOpen(false)}
+                className="rounded-lg p-1.5 text-muted hover:bg-obsidian hover:text-ink"
+                aria-label="Close hard reset modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!hardResetPassword.trim()) {
+                  setHardResetError('Please enter your hard reset password.');
+                  return;
+                }
+                setHardResetError(null);
+                setHardResetting(true);
+                const result = await hardResetAllHabits(hardResetPassword, hardResetDeleteTracks);
+                setHardResetting(false);
+                if (result.ok) {
+                  setHardResetPassword('');
+                  setHardResetOpen(false);
+                } else {
+                  setHardResetError(result.error ?? 'Hard reset failed.');
+                }
+              }}
+              className="space-y-4 p-5"
+            >
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs leading-relaxed text-rose-200">
+                This permanently deletes <strong>all logged habit sessions</strong>, resets every streak and weekly
+                total to <strong>0</strong>, and clears your 52-week consistency heatmap so you can start fresh.
+              </div>
+
+              <div>
+                <label htmlFor="hard-reset-password-input" className="mb-1.5 block text-[11px] font-semibold text-ink">
+                  Enter Hard Reset Password *
+                </label>
+                <input
+                  id="hard-reset-password-input"
+                  type="password"
+                  required
+                  autoFocus
+                  autoComplete="current-password"
+                  value={hardResetPassword}
+                  onChange={(e) => setHardResetPassword(e.target.value)}
+                  placeholder="Enter owner hard-reset password"
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-xs text-ink focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-hairline bg-obsidian p-3 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={hardResetDeleteTracks}
+                  onChange={(e) => setHardResetDeleteTracks(e.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-rose-500"
+                />
+                <span className="text-muted">
+                  <strong className="text-ink">Also delete all habit tracks</strong> — leave unchecked to keep your
+                  habit list reset to 0 days, or check to start with an empty habits list.
+                </span>
+              </label>
+
+              {hardResetError && (
+                <div className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-300">
+                  {hardResetError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 border-t border-hairline pt-3">
+                <button
+                  type="button"
+                  disabled={hardResetting}
+                  onClick={() => setHardResetOpen(false)}
+                  className="rounded-lg border border-hairline bg-obsidian px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={hardResetting}
+                  className="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-600 disabled:opacity-60"
+                >
+                  {hardResetting ? 'Resetting...' : 'Wipe & Start From Scratch'}
+                </button>
+              </div>
+            </form>
           </ModalDialog>,
           document.body
         )}

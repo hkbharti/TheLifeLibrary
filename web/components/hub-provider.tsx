@@ -96,6 +96,10 @@ type HubContextValue = {
   updateHabit: (habit: HabitTrack, input: NewHabitInput) => Promise<boolean>;
   deleteHabit: (habit: HabitTrack) => Promise<void>;
   resetHabit: (habit: HabitTrack, mode: 'all' | 'from_date' | 'until_date', cutoffDate?: string) => Promise<boolean>;
+  hardResetAllHabits: (
+    password: string,
+    deleteTracks?: boolean
+  ) => Promise<{ ok: boolean; error?: string; deletedSessions?: number; resetTracks?: number; deletedTracks?: number }>;
   logHabitSession: (habitId: string, mins: number, customNote?: string, opts?: LogHabitOptions) => Promise<boolean>;
 
   briefOpen: boolean;
@@ -773,6 +777,72 @@ export function HubProvider({
     [isOwner, router, showToast]
   );
 
+  const hardResetAllHabits = useCallback(
+    async (
+      password: string,
+      deleteTracks = false
+    ): Promise<{ ok: boolean; error?: string; deletedSessions?: number; resetTracks?: number; deletedTracks?: number }> => {
+      if (!isOwner) return { ok: false, error: 'Owner authentication required.' };
+      try {
+        const res = await fetch('/api/owner/habits/hard-reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password, deleteTracks }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          detail?: string;
+          error?: string;
+          deletedSessions?: number;
+          resetTracks?: number;
+          deletedTracks?: number;
+        };
+        if (!res.ok) {
+          return {
+            ok: false,
+            error:
+              data.detail ||
+              data.error ||
+              (res.status === 403
+                ? 'Incorrect hard reset password.'
+                : res.status === 503
+                  ? 'Hard reset password is not configured on the server (HUB_HARD_RESET_PASSWORD).'
+                  : `Hard reset failed (${res.status})`),
+          };
+        }
+        setHeatmapData((prev) => prev.map((d) => ({ ...d, dsa: 0, reading: 0, hobbies: 0 })));
+        if (deleteTracks) {
+          setHabits([]);
+        } else {
+          setHabits((prev) =>
+            prev.map((h) => ({
+              ...h,
+              streak: 0,
+              longestStreak: 0,
+              weeklyActualMins: 0,
+              loggedToday: false,
+              lastSession: '',
+            }))
+          );
+        }
+        showToast(
+          deleteTracks
+            ? `Hard reset complete: cleared ${data.deletedSessions ?? 0} sessions & deleted ${data.deletedTracks ?? 0} tracks.`
+            : `Hard reset complete: cleared ${data.deletedSessions ?? 0} sessions & reset ${data.resetTracks ?? 0} tracks to 0!`
+        );
+        router.refresh();
+        return {
+          ok: true,
+          deletedSessions: data.deletedSessions ?? 0,
+          resetTracks: data.resetTracks ?? 0,
+          deletedTracks: data.deletedTracks ?? 0,
+        };
+      } catch {
+        return { ok: false, error: 'Network error while running hard reset.' };
+      }
+    },
+    [isOwner, router, showToast]
+  );
+
   const deleteHabit = useCallback(
     async (habit: HabitTrack) => {
       if (!isOwner || !habit.dbId) return;
@@ -958,6 +1028,7 @@ export function HubProvider({
       updateHabit,
       deleteHabit,
       resetHabit,
+      hardResetAllHabits,
       logHabitSession,
       briefOpen,
       setBriefOpen,
@@ -1005,6 +1076,7 @@ export function HubProvider({
       updateHabit,
       deleteHabit,
       resetHabit,
+      hardResetAllHabits,
       logHabitSession,
       briefOpen,
       commandOpen,

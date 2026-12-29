@@ -46,6 +46,7 @@ class BooksAndHabitsTest {
                  new String[]{
                      "--server.port=0",
                      "--hub.owner=owner-sub",
+                     "--hub.hard-reset-password=test-reset-secret",
                      "--spring.datasource.url=" + pg.getJdbcUrl("postgres", "postgres"),
                      "--spring.datasource.username=postgres",
                      "--spring.datasource.password="
@@ -306,6 +307,22 @@ class BooksAndHabitsTest {
             assertTrue(futureLog.body().contains("\"weeklyActualMins\":40"));
 
             assertEquals(204, request(client, "DELETE", root + "/api/owner/habits/" + windowHabitId, "owner-sub", null).statusCode());
+
+            // 7. Password-protected Hard Reset All clears every session, streak, and heatmap entry
+            int anonHardResetStatus = request(client, "POST", root + "/api/owner/habits/hard-reset", null, "{\"password\":\"test-reset-secret\"}").statusCode();
+            assertTrue(anonHardResetStatus == 401 || anonHardResetStatus == 403, "Expected 401/403 for anonymous POST, got " + anonHardResetStatus);
+            assertEquals(403, request(client, "POST", root + "/api/owner/habits/hard-reset", "visitor-sub", "{\"password\":\"test-reset-secret\"}").statusCode());
+            assertEquals(403, request(client, "POST", root + "/api/owner/habits/hard-reset", "owner-sub", "{\"password\":\"wrong-pass\"}").statusCode());
+
+            var hardReset = request(client, "POST", root + "/api/owner/habits/hard-reset", "owner-sub",
+                "{\"password\":\"test-reset-secret\",\"deleteTracks\":false}");
+            assertEquals(200, hardReset.statusCode());
+            assertTrue(hardReset.body().contains("\"deletedTracks\":0"));
+
+            var afterHardReset = request(client, "GET", root + "/api/owner/habits", "owner-sub", null);
+            assertEquals(200, afterHardReset.statusCode());
+            assertFalse(afterHardReset.body().contains("\"loggedToday\":true"));
+            assertTrue(afterHardReset.body().contains("\"streak\":0"));
         }
     }
 

@@ -1,5 +1,7 @@
 package dev.hrishikesh.hub.showcase;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -12,10 +14,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -30,11 +34,22 @@ public class HabitController {
 
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final String hardResetPassword;
 
     public HabitController(
         JdbcClient jdbc,
         ObjectProvider<Clock> clockProvider,
-        @Value("${hub.timezone:Asia/Kolkata}") String timezone
+        String timezone
+    ) {
+        this(jdbc, clockProvider, timezone, "");
+    }
+
+    @Autowired
+    public HabitController(
+        JdbcClient jdbc,
+        ObjectProvider<Clock> clockProvider,
+        @Value("${hub.timezone:Asia/Kolkata}") String timezone,
+        @Value("${hub.hard-reset-password:}") String hardResetPassword
     ) {
         this.jdbc = jdbc;
         ZoneId zone;
@@ -45,6 +60,7 @@ public class HabitController {
         }
         Clock provided = clockProvider.getIfAvailable();
         this.clock = provided != null ? provided.withZone(zone) : Clock.system(zone);
+        this.hardResetPassword = hardResetPassword == null ? "" : hardResetPassword.trim();
     }
 
     private LocalDate today() {
@@ -112,6 +128,10 @@ public class HabitController {
     public record SessionRequest(Integer minutes, String note, String sessionDate, String mood, String status) {}
 
     public record ResetHabitRequest(String mode, String cutoffDate) {}
+
+    public record HardResetRequest(String password, Boolean deleteTracks) {}
+
+    public record HardResetResponse(int deletedSessions, int resetTracks, int deletedTracks) {}
 
     public record HeatmapDayDto(String date, int dsa, int reading, int hobbies) {}
 
@@ -526,6 +546,40 @@ public class HabitController {
             cursor = cursor.minusDays(1);
         }
         return streak;
+    }
+
+    @PostMapping("/api/owner/habits/hard-reset")
+    @Transactional
+    public HardResetResponse hardResetAll(@RequestBody(required = false) HardResetRequest req) {
+        if (hardResetPassword.isBlank()) {
+            throw new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Hard reset password is not configured on the server. Set HUB_HARD_RESET_PASSWORD."
+            );
+        }
+        String supplied = req == null || req.password() == null ? "" : req.password().trim();
+        boolean matches = !supplied.isEmpty() && MessageDigest.isEqual(
+            supplied.getBytes(StandardCharsets.UTF_8),
+            hardResetPassword.getBytes(StandardCharsets.UTF_8)
+        );
+        if (!matches) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Incorrect hard reset password.");
+        }
+
+        int deletedSessions = jdbc.sql("DELETE FROM habit_session").update();
+        if (req != null && Boolean.TRUE.equals(req.deleteTracks())) {
+            int deletedTracks = jdbc.sql("DELETE FROM habit_track").update();
+            return new HardResetResponse(deletedSessions, 0, deletedTracks);
+        }
+
+        int resetTracks = jdbc.sql("""
+            UPDATE habit_track
+            SET streak = 0,
+                weekly_actual_mins = 0,
+                last_session = '',
+                updated_at = CURRENT_TIMESTAMP
+            """).update();
+        return new HardResetResponse(deletedSessions, resetTracks, 0);
     }
 
     @DeleteMapping("/api/owner/habits/{id}")
